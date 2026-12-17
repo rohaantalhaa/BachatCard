@@ -1,0 +1,49 @@
+[
+  {
+    "id": "in_starbucks_plat",
+    "merchantId": "starbucks",
+    "merchantName": "Starbucks India",
+    "category": "Dining",
+    "bank": "HDFC Bank",
+    "countryCode": "IN",
+    "currencyCode": "INR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 20,
+    "maxCapAmount": 500,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "20% off up to INR 500 with HDFC Bank cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

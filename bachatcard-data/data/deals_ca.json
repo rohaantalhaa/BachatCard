@@ -1,0 +1,49 @@
+[
+  {
+    "id": "ca_tim_hortons_plat",
+    "merchantId": "tim_hortons",
+    "merchantName": "Tim Hortons",
+    "category": "Dining",
+    "bank": "TD Bank",
+    "countryCode": "CA",
+    "currencyCode": "CAD",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 25,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "15% off up to CAD 25 with TD Bank cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

@@ -1,0 +1,49 @@
+[
+  {
+    "id": "qa_carrefour_plat",
+    "merchantId": "carrefour",
+    "merchantName": "Carrefour Qatar",
+    "category": "Grocery",
+    "bank": "QNB",
+    "countryCode": "QA",
+    "currencyCode": "QAR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 100,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "15% off up to QAR 100 with QNB cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

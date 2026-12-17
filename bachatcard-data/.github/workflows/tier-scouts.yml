@@ -1,0 +1,143 @@
+name: BachatCard Tier Scouts & CDN Publisher
+
+on:
+  schedule:
+    # Tier 1: Daily at 03:00 UTC (PK, IN, AE, SA, SG)
+    - cron: '0 3 * * *'
+    # Tier 2: Twice weekly Mon & Thu at 04:30 UTC (MY, ID, PH, BD, QA, KW, TH, HK, BH, OM)
+    - cron: '30 4 * * 1,4'
+    # Tier 3: Weekly Sunday at 06:00 UTC (US, GB, CA, AU, TR)
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+    inputs:
+      tier:
+        description: 'Run specific tier (all, tier1, tier2, tier3)'
+        required: false
+        default: 'all'
+
+permissions:
+  contents: write
+
+concurrency:
+  group: bachatcard-tier-scouts-${{ github.ref }}
+  cancel-in-progress: true
+
+jobs:
+  tier1-scout:
+    name: Agent A - Tier 1 Scout (PK, IN, AE, SA, SG)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.tier == 'all' || inputs.tier == 'tier1') ||
+      (github.event_name == 'schedule' && github.event.schedule == '0 3 * * *')
+    outputs:
+      countries_updated: ${{ steps.scout.outputs.countries }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - run: pip install -r scripts/requirements.txt
+      - id: scout
+        env:
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: python scripts/scout_deals.py --agent tier1_scout
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-tier1
+          path: staged/
+          if-no-files-found: ignore
+
+  tier2-scout:
+    name: Agent B - Tier 2 Scout (SEA & GCC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.tier == 'all' || inputs.tier == 'tier2') ||
+      (github.event_name == 'schedule' && github.event.schedule == '30 4 * * 1,4')
+    outputs:
+      countries_updated: ${{ steps.scout.outputs.countries }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - run: pip install -r scripts/requirements.txt
+      - id: scout
+        env:
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: python scripts/scout_deals.py --agent tier2_scout
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-tier2
+          path: staged/
+          if-no-files-found: ignore
+
+  tier3-scout:
+    name: Agent C - Tier 3 Scout (US, GB, CA, AU, TR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    if: >-
+      github.event_name == 'workflow_dispatch' && (inputs.tier == 'all' || inputs.tier == 'tier3') ||
+      (github.event_name == 'schedule' && github.event.schedule == '0 6 * * 0')
+    outputs:
+      countries_updated: ${{ steps.scout.outputs.countries }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - run: pip install -r scripts/requirements.txt
+      - id: scout
+        env:
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: python scripts/scout_deals.py --agent tier3_scout
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-tier3
+          path: staged/
+          if-no-files-found: ignore
+
+  validator-publisher:
+    name: Agent D - Validator & CDN Publisher
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    needs: [tier1-scout, tier2-scout, tier3-scout]
+    if: always() && (needs.tier1-scout.result == 'success' || needs.tier2-scout.result == 'success' || needs.tier3-scout.result == 'success')
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+      - run: pip install -r scripts/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: staged-tier*
+          path: staged/
+          merge-multiple: true
+      - id: publish
+        run: python scripts/validate_and_publish.py --staged-dir staged --data-dir data --config config/agents.json
+      - name: Commit & Push Change-Only Updates
+        run: |
+          git config user.name "BachatCard Validator Bot"
+          git config user.email "bot@bachatcard.app"
+          git add data/
+          if git diff --staged --quiet; then
+            echo "No data changes detected. Skipping commit."
+          else
+            git commit -m "chore(data): ${{ steps.publish.outputs.commit_summary }}"
+            git push
+          fi

@@ -1,0 +1,49 @@
+[
+  {
+    "id": "id_kfc_plat",
+    "merchantId": "kfc",
+    "merchantName": "KFC Indonesia",
+    "category": "Dining",
+    "bank": "BCA",
+    "countryCode": "ID",
+    "currencyCode": "IDR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 25,
+    "maxCapAmount": 75000,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "25% off up to IDR 75000 with BCA cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

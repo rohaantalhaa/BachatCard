@@ -1,0 +1,49 @@
+[
+  {
+    "id": "th_grab_plat",
+    "merchantId": "grab",
+    "merchantName": "GrabFood",
+    "category": "Dining",
+    "bank": "Kasikornbank",
+    "countryCode": "TH",
+    "currencyCode": "THB",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 20,
+    "maxCapAmount": 250,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "20% off up to THB 250 with Kasikornbank cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

@@ -1,0 +1,49 @@
+[
+  {
+    "id": "hk_deliveroo_plat",
+    "merchantId": "deliveroo",
+    "merchantName": "Deliveroo HK",
+    "category": "Dining",
+    "bank": "HSBC HK",
+    "countryCode": "HK",
+    "currencyCode": "HKD",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 120,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "15% off up to HKD 120 with HSBC HK cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

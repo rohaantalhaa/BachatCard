@@ -1,0 +1,49 @@
+[
+  {
+    "id": "tr_migros_plat",
+    "merchantId": "migros",
+    "merchantName": "Migros",
+    "category": "Grocery",
+    "bank": "Garanti BBVA",
+    "countryCode": "TR",
+    "currencyCode": "TRY",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 600,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "15% off up to TRY 600 with Garanti BBVA cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

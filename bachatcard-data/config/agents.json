@@ -1,0 +1,57 @@
+{
+  "schema_version": 1,
+  "cdn_base_url": "https://cdn.bachatcard.app/data",
+  "github_pages_fallback_url": "https://raw.githubusercontent.com/YOUR_GITHUB_USERNAME/bachatcard-data/main/data",
+  "safety_gates": {
+    "min_discount_percent": 1,
+    "max_discount_percent": 90,
+    "reject_zero_deal_overwrite": true,
+    "prune_expired_deals": true
+  },
+  "agents": {
+    "tier1_scout": {
+      "enabled": true,
+      "system_paused": false,
+      "tier": 1,
+      "countries": ["pk", "in", "ae", "sa", "sg"],
+      "max_banks_per_run": 12,
+      "preferred_key_slot": 1,
+      "failover_slots": [2, 3],
+      "ntfy_topic": "bachatcard-ops-alerts",
+      "schedule_cron": "0 3 * * *",
+      "model": "gemini-2.5-flash"
+    },
+    "tier2_scout": {
+      "enabled": true,
+      "system_paused": false,
+      "tier": 2,
+      "countries": ["my", "id", "ph", "bd", "qa", "kw", "th", "hk", "bh", "om"],
+      "max_banks_per_run": 8,
+      "preferred_key_slot": 2,
+      "failover_slots": [3, 1],
+      "ntfy_topic": "bachatcard-ops-alerts",
+      "schedule_cron": "30 4 * * 1,4",
+      "model": "gemini-2.5-flash"
+    },
+    "tier3_scout": {
+      "enabled": true,
+      "system_paused": false,
+      "tier": 3,
+      "countries": ["us", "gb", "ca", "au", "tr"],
+      "max_banks_per_run": 6,
+      "preferred_key_slot": 3,
+      "failover_slots": [1, 2],
+      "ntfy_topic": "bachatcard-ops-alerts",
+      "schedule_cron": "0 6 * * 0",
+      "model": "gemini-2.5-flash"
+    },
+    "validator_publisher": {
+      "enabled": true,
+      "system_paused": false,
+      "max_banks_per_run": 0,
+      "preferred_key_slot": 0,
+      "ntfy_topic": "bachatcard-ops-alerts",
+      "schedule_cron": "triggered_after_scouts"
+    }
+  }
+}

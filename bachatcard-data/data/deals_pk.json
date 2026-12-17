@@ -1,0 +1,1191 @@
+[
+  {
+    "id": "kfc_alfalah_plat",
+    "merchantId": "kfc",
+    "merchantName": "KFC",
+    "category": "Dining",
+    "bank": "Bank Alfalah",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 40,
+    "maxCapAmount": 1500,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "40% off up to PKR 1,500 on Alfalah Platinum & Premier cards.",
+    "isNew": false
+  },
+  {
+    "id": "kfc_meezan_plat",
+    "merchantId": "kfc",
+    "merchantName": "KFC",
+    "category": "Dining",
+    "bank": "Meezan Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Titanium",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 25,
+    "maxCapAmount": 750,
+    "minSpendAmount": 500,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "25% off on Meezan Gold & Platinum Debit Cards up to PKR 750.",
+    "isNew": false
+  },
+  {
+    "id": "kfc_hbl_gold",
+    "merchantId": "kfc",
+    "merchantName": "KFC",
+    "category": "Dining",
+    "bank": "HBL",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Titanium",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 20,
+    "maxCapAmount": 1000,
+    "minSpendAmount": 500,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "20% off with HBL Gold & above Cards.",
+    "isNew": false
+  },
+  {
+    "id": "kfc_sadapay_wknd",
+    "merchantId": "kfc",
+    "merchantName": "KFC",
+    "category": "Dining",
+    "bank": "SadaPay",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit",
+      "Prepaid"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 500,
+    "minSpendAmount": 500,
+    "validDays": [
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "Weekend 15% cashback on SadaPay Mastercard.",
+    "isNew": true,
+    "endsInDays": 2
+  },
+  {
+    "id": "mcd_ubl_sig",
+    "merchantId": "mcdonalds",
+    "merchantName": "McDonald's",
+    "category": "Dining",
+    "bank": "UBL",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 40,
+    "maxCapAmount": 2000,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "40% off up to PKR 2,000 on UBL Signature & Platinum Credit.",
+    "isNew": false
+  },
+  {
+    "id": "mcd_silkbank_plat",
+    "merchantId": "mcdonalds",
+    "merchantName": "McDonald's",
+    "category": "Dining",
+    "bank": "Silkbank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature"
+    ],
+    "discountPercent": 35,
+    "maxCapAmount": 1500,
+    "minSpendAmount": 800,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "35% off on Silkbank Credit Cards.",
+    "isNew": true,
+    "endsInDays": 4
+  },
+  {
+    "id": "optp_nayapay_visa",
+    "merchantId": "optp",
+    "merchantName": "Optp",
+    "category": "Dining",
+    "bank": "NayaPay",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa"
+    ],
+    "eligibleTypes": [
+      "Debit",
+      "Prepaid"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 20,
+    "maxCapAmount": 600,
+    "minSpendAmount": 500,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "20% instant discount on NayaPay Visa Debit.",
+    "isNew": true,
+    "endsInDays": 3
+  },
+  {
+    "id": "optp_zindigi_mc",
+    "merchantId": "optp",
+    "merchantName": "Optp",
+    "category": "Dining",
+    "bank": "Zindigi",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Mastercard",
+      "Visa"
+    ],
+    "eligibleTypes": [
+      "Debit",
+      "Prepaid"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 25,
+    "maxCapAmount": 800,
+    "minSpendAmount": 600,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "25% off with Zindigi Mastercard.",
+    "isNew": true,
+    "endsInDays": 5
+  },
+  {
+    "id": "cheezious_meezan_plat",
+    "merchantId": "cheezious",
+    "merchantName": "Cheezious",
+    "category": "Dining",
+    "bank": "Meezan Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 30,
+    "maxCapAmount": 1500,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "30% off up to PKR 1,500 on Meezan Platinum+ Debit.",
+    "isNew": false
+  },
+  {
+    "id": "cheezious_askari_plat",
+    "merchantId": "cheezious",
+    "merchantName": "Cheezious",
+    "category": "Dining",
+    "bank": "Askari Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "World"
+    ],
+    "discountPercent": 40,
+    "maxCapAmount": 2000,
+    "minSpendAmount": 1200,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "40% off on Askari Credit Cards.",
+    "isNew": false
+  },
+  {
+    "id": "gloria_sc_infinite",
+    "merchantId": "gloria_jeans",
+    "merchantName": "Gloria Jean's",
+    "category": "Dining",
+    "bank": "Standard Chartered",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 50,
+    "maxCapAmount": 2500,
+    "minSpendAmount": 800,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "50% off up to PKR 2,500 on SC Priority & Infinite.",
+    "isNew": false
+  },
+  {
+    "id": "gloria_mashreq_neo",
+    "merchantId": "gloria_jeans",
+    "merchantName": "Gloria Jean's",
+    "category": "Dining",
+    "bank": "Mashreq Pakistan",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit",
+      "Credit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 35,
+    "maxCapAmount": 1500,
+    "minSpendAmount": 600,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "35% off coffee & dining with Mashreq Pakistan Digital.",
+    "isNew": true,
+    "endsInDays": 2
+  },
+  {
+    "id": "carrefour_alfalah_plat",
+    "merchantId": "carrefour",
+    "merchantName": "Carrefour",
+    "category": "Grocery",
+    "bank": "Bank Alfalah",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 20,
+    "maxCapAmount": 3000,
+    "minSpendAmount": 3000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "Lahore",
+      "Karachi",
+      "Islamabad"
+    ],
+    "notes": "20% off groceries up to PKR 3,000.",
+    "isNew": false
+  },
+  {
+    "id": "carrefour_meezan_plat",
+    "merchantId": "carrefour",
+    "merchantName": "Carrefour",
+    "category": "Grocery",
+    "bank": "Meezan Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Titanium",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 10,
+    "maxCapAmount": 1500,
+    "minSpendAmount": 2000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "10% off up to PKR 1,500 on Meezan Platinum Debit.",
+    "isNew": true,
+    "endsInDays": 3
+  },
+  {
+    "id": "imtiaz_bop_debit",
+    "merchantId": "imtiaz",
+    "merchantName": "Imtiaz",
+    "category": "Grocery",
+    "bank": "Bank of Punjab",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Mastercard",
+      "PayPak",
+      "Visa"
+    ],
+    "eligibleTypes": [
+      "Debit",
+      "Credit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 12,
+    "maxCapAmount": 1500,
+    "minSpendAmount": 2000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "12% off monthly groceries with Bank of Punjab cards.",
+    "isNew": false
+  },
+  {
+    "id": "imtiaz_khushhali",
+    "merchantId": "imtiaz",
+    "merchantName": "Imtiaz",
+    "category": "Grocery",
+    "bank": "Khushhali Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "PayPak",
+      "Visa"
+    ],
+    "eligibleTypes": [
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold"
+    ],
+    "discountPercent": 10,
+    "maxCapAmount": 1000,
+    "minSpendAmount": 1500,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "10% grocery cashback with Khushhali Microfinance Debit.",
+    "isNew": false
+  },
+  {
+    "id": "shell_jazzcash",
+    "merchantId": "shell",
+    "merchantName": "Shell",
+    "category": "Fuel",
+    "bank": "JazzCash",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Mastercard",
+      "Visa",
+      "PayPak"
+    ],
+    "eligibleTypes": [
+      "Prepaid",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 8,
+    "maxCapAmount": 600,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "8% fuel cashback on Shell stations with JazzCash Mastercard.",
+    "isNew": true,
+    "endsInDays": 5
+  },
+  {
+    "id": "pso_easypaisa",
+    "merchantId": "pso",
+    "merchantName": "PSO",
+    "category": "Fuel",
+    "bank": "Easypaisa",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "PayPak"
+    ],
+    "eligibleTypes": [
+      "Prepaid",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 7,
+    "maxCapAmount": 500,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "7% cashback on PSO fuel swipes with Easypaisa Visa.",
+    "isNew": true,
+    "endsInDays": 4
+  },
+  {
+    "id": "pso_upaisa",
+    "merchantId": "pso",
+    "merchantName": "PSO",
+    "category": "Fuel",
+    "bank": "UPaisa",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "PayPak",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Prepaid",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold"
+    ],
+    "discountPercent": 6,
+    "maxCapAmount": 400,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "6% cashback at PSO stations via UPaisa card.",
+    "isNew": false
+  },
+  {
+    "id": "cinepax_hbl_bogo",
+    "merchantId": "cinepax",
+    "merchantName": "Cinepax",
+    "category": "Cinema",
+    "bank": "HBL",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Titanium",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 50,
+    "maxCapAmount": 2000,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "Buy 1 Get 1 Free (50% off) on HBL Gold & Platinum Cards.",
+    "isNew": false
+  },
+  {
+    "id": "cinepax_meezan_plat",
+    "merchantId": "cinepax",
+    "merchantName": "Cinepax",
+    "category": "Cinema",
+    "bank": "Meezan Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 40,
+    "maxCapAmount": 1600,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "40% off movie tickets with Meezan Platinum Debit.",
+    "isNew": true,
+    "endsInDays": 6
+  },
+  {
+    "id": "chughtai_faysal_health",
+    "merchantId": "chughtai_lab",
+    "merchantName": "Chughtai Lab",
+    "category": "Health",
+    "bank": "Faysal Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum",
+      "Titanium",
+      "World"
+    ],
+    "discountPercent": 25,
+    "maxCapAmount": 5000,
+    "minSpendAmount": 500,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "25% off lab diagnostics & home sampling.",
+    "isNew": false
+  },
+  {
+    "id": "chughtai_raqami",
+    "merchantId": "chughtai_lab",
+    "merchantName": "Chughtai Lab",
+    "category": "Health",
+    "bank": "Raqami",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Mastercard",
+      "Visa"
+    ],
+    "eligibleTypes": [
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 22,
+    "maxCapAmount": 4000,
+    "minSpendAmount": 500,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "22% Shariah-compliant digital wellness discount via Raqami.",
+    "isNew": true,
+    "endsInDays": 7
+  },
+  {
+    "id": "foodpanda_nayapay",
+    "merchantId": "foodpanda",
+    "merchantName": "Foodpanda",
+    "category": "Online",
+    "bank": "NayaPay",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa"
+    ],
+    "eligibleTypes": [
+      "Debit",
+      "Prepaid"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 20,
+    "maxCapAmount": 600,
+    "minSpendAmount": 800,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Delivery",
+      "Takeaway",
+      "Dine-In"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "20% cashback on Foodpanda orders paid with NayaPay Visa.",
+    "isNew": true,
+    "endsInDays": 2
+  },
+  {
+    "id": "foodpanda_meezan",
+    "merchantId": "foodpanda",
+    "merchantName": "Foodpanda",
+    "category": "Online",
+    "bank": "Meezan Bank",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Platinum",
+      "Signature",
+      "Infinite",
+      "World"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 500,
+    "minSpendAmount": 1000,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Delivery",
+      "Takeaway",
+      "Dine-In"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "15% off Foodpanda up to PKR 500 on Meezan Platinum.",
+    "isNew": true,
+    "endsInDays": 4
+  },
+  {
+    "id": "daraz_hbl",
+    "merchantId": "daraz",
+    "merchantName": "Daraz",
+    "category": "Online",
+    "bank": "HBL",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Titanium",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 12,
+    "maxCapAmount": 1500,
+    "minSpendAmount": 1500,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Delivery",
+      "Takeaway",
+      "Dine-In"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "12% instant discount on Daraz checkout with HBL cards.",
+    "isNew": true,
+    "endsInDays": 3
+  },
+  {
+    "id": "careem_sadapay",
+    "merchantId": "careem",
+    "merchantName": "Careem",
+    "category": "Online",
+    "bank": "SadaPay",
+    "countryCode": "PK",
+    "currencyCode": "PKR",
+    "eligibleNetworks": [
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Debit",
+      "Prepaid"
+    ],
+    "eligibleTiers": [
+      "Classic",
+      "Gold",
+      "Platinum"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 400,
+    "minSpendAmount": 400,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Delivery",
+      "Takeaway",
+      "Dine-In"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "15% ride cashback on Careem with SadaPay Mastercard.",
+    "isNew": true,
+    "endsInDays": 2
+  }
+]

@@ -1,0 +1,49 @@
+[
+  {
+    "id": "bd_chaldal_plat",
+    "merchantId": "chaldal",
+    "merchantName": "Chaldal",
+    "category": "Grocery",
+    "bank": "BRAC Bank",
+    "countryCode": "BD",
+    "currencyCode": "BDT",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 15,
+    "maxCapAmount": 500,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "15% off up to BDT 500 with BRAC Bank cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

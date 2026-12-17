@@ -1,0 +1,49 @@
+[
+  {
+    "id": "au_woolworths_plat",
+    "merchantId": "woolworths",
+    "merchantName": "Woolworths",
+    "category": "Grocery",
+    "bank": "CommBank",
+    "countryCode": "AU",
+    "currencyCode": "AUD",
+    "eligibleNetworks": [
+      "Visa",
+      "Mastercard"
+    ],
+    "eligibleTypes": [
+      "Credit",
+      "Debit"
+    ],
+    "eligibleTiers": [
+      "Gold",
+      "Platinum",
+      "Signature",
+      "World"
+    ],
+    "discountPercent": 10,
+    "maxCapAmount": 40,
+    "minSpendAmount": 0,
+    "validDays": [
+      "MON",
+      "TUE",
+      "WED",
+      "THU",
+      "FRI",
+      "SAT",
+      "SUN"
+    ],
+    "orderTypes": [
+      "Dine-In",
+      "Takeaway",
+      "Delivery"
+    ],
+    "cities": [
+      "All"
+    ],
+    "notes": "10% off up to AUD 40 with CommBank cards.",
+    "isNew": true,
+    "endsInDays": 14,
+    "validUntil": "2027-12-31"
+  }
+]

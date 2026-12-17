@@ -1,0 +1,6 @@
+{
+  "name": "BachatCard",
+  "description": "Smart Pakistan bank card discount finder, local-first wallet, and automatic geofence deal recommender.",
+  "requestFramePermissions": [],
+  "majorCapabilities": ["MAJOR_CAPABILITY_SERVER_SIDE_GEMINI_API"]
+}
