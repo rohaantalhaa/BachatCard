@@ -39,7 +39,8 @@ data class BankDeal(
     val notes: String,
     val isNew: Boolean = false,
     val endsInDays: Int? = null,
-    val validUntil: String? = null
+    val validUntil: String? = null,
+    val stacksWithRewards: Boolean = false
 )
 
 data class WalletCard(

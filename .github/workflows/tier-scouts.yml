@@ -1,0 +1,180 @@
+name: DisCA Live Tier Scouts & CDN Publisher
+
+on:
+  schedule:
+    # Tier 1: Daily at 03:00 UTC (PK, IN, AE, SA, SG)
+    - cron: '0 3 * * *'
+    # Tier 2: Twice weekly Mon & Thu at 04:30 UTC (MY, ID, PH, BD, QA, KW, TH, HK, BH, OM)
+    - cron: '30 4 * * 1,4'
+    # Tier 3: Weekly Sunday at 06:00 UTC (US, GB, CA, AU, TR)
+    - cron: '0 6 * * 0'
+  workflow_dispatch:
+    inputs:
+      run_tier1:
+        description: 'Tier 1 Scout — PK, IN, AE, SA, SG (Daily)'
+        required: false
+        type: boolean
+        default: true
+      run_tier2:
+        description: 'Tier 2 Scout — MY, ID, PH, BD, QA, KW, TH, HK, BH, OM'
+        required: false
+        type: boolean
+        default: false
+      run_tier3:
+        description: 'Tier 3 Scout — US, GB, CA, AU, TR'
+        required: false
+        type: boolean
+        default: false
+
+permissions:
+  contents: write
+  pages: write
+  id-token: write
+
+concurrency:
+  group: disca-tier-scouts-${{ github.ref }}
+  cancel-in-progress: false
+
+jobs:
+  tier1-scout:
+    name: Tier 1 Scout (PK, IN, AE, SA, SG)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_tier1 == true) ||
+      (github.event_name == 'schedule' && github.event.schedule == '0 3 * * *')
+    outputs:
+      countries_updated: ${{ steps.scout.outputs.countries }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - id: scout
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: python3 scripts/scout_deals.py --agent tier1_scout --config config/agents.json --data-dir cdn/data --staged-dir staged --require-key
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-tier1
+          path: staged/
+          if-no-files-found: ignore
+
+  tier2-scout:
+    name: Tier 2 Scout (SEA & GCC)
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_tier2 == true) ||
+      (github.event_name == 'schedule' && github.event.schedule == '30 4 * * 1,4')
+    outputs:
+      countries_updated: ${{ steps.scout.outputs.countries }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - id: scout
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: python3 scripts/scout_deals.py --agent tier2_scout --config config/agents.json --data-dir cdn/data --staged-dir staged --require-key
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-tier2
+          path: staged/
+          if-no-files-found: ignore
+
+  tier3-scout:
+    name: Tier 3 Scout (US, GB, CA, AU, TR)
+    runs-on: ubuntu-latest
+    timeout-minutes: 8
+    if: >-
+      (github.event_name == 'workflow_dispatch' && inputs.run_tier3 == true) ||
+      (github.event_name == 'schedule' && github.event.schedule == '0 6 * * 0')
+    outputs:
+      countries_updated: ${{ steps.scout.outputs.countries }}
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - id: scout
+        env:
+          GEMINI_API_KEY: ${{ secrets.GEMINI_API_KEY }}
+          GEMINI_API_KEY_1: ${{ secrets.GEMINI_API_KEY_1 }}
+          GEMINI_API_KEY_2: ${{ secrets.GEMINI_API_KEY_2 }}
+          GEMINI_API_KEY_3: ${{ secrets.GEMINI_API_KEY_3 }}
+        run: python3 scripts/scout_deals.py --agent tier3_scout --config config/agents.json --data-dir cdn/data --staged-dir staged --require-key
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: staged-tier3
+          path: staged/
+          if-no-files-found: ignore
+
+  validate-and-deploy:
+    name: Validate, Commit & Deploy CDN Pages
+    environment:
+      name: github-pages
+      url: ${{ steps.deployment.outputs.page_url }}
+    runs-on: ubuntu-latest
+    timeout-minutes: 6
+    needs: [tier1-scout, tier2-scout, tier3-scout]
+    if: >-
+      always() && (
+        needs.tier1-scout.result == 'success' ||
+        needs.tier2-scout.result == 'success' ||
+        needs.tier3-scout.result == 'success'
+      )
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-python@v5
+        with:
+          python-version: '3.11'
+          cache: 'pip'
+          cache-dependency-path: scripts/requirements.txt
+      - run: pip install -r scripts/requirements.txt
+      - uses: actions/download-artifact@v4
+        with:
+          pattern: staged-tier*
+          path: staged/
+          merge-multiple: true
+      - id: publish
+        run: python3 scripts/validate_and_publish.py --staged-dir staged --data-dir cdn/data --config config/agents.json
+      - name: Commit updated cdn/data back to main
+        run: |
+          git config user.name "DisCA Data Bot"
+          git config user.email "bot@bachatcard.app"
+          git add cdn/data/
+          if git diff --staged --quiet; then
+            echo "No live deal changes detected. Skipping commit."
+          else
+            git commit -m "chore(cdn): ${{ steps.publish.outputs.commit_summary }}"
+            git push
+          fi
+      - name: Configure GitHub Pages
+        uses: actions/configure-pages@v5
+      - name: Upload cdn/data/ artifact
+        uses: actions/upload-pages-artifact@v3
+        with:
+          path: cdn/data
+      - name: Deploy to GitHub Pages
+        id: deployment
+        uses: actions/deploy-pages@v4

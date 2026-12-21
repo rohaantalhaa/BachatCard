@@ -19,7 +19,7 @@ class DealsSyncWorker(
 
     override suspend fun doWork(): Result {
         val app = applicationContext as? BachatCardApplication ?: return Result.success()
-        val outcome = app.container.dealsSyncManager.syncRelevantCountries()
+        val outcome = app.container.dealsSyncManager.syncRelevantCountries(force = true)
         if (outcome is DealsSyncOutcome.Updated) {
             runCatching { BachatVerdictWidget.refreshAll(applicationContext) }
         }

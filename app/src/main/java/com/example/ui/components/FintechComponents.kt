@@ -63,6 +63,7 @@ import androidx.compose.ui.composed
 import androidx.compose.ui.draw.alpha
 import androidx.compose.ui.draw.clip
 import androidx.compose.ui.draw.scale
+import androidx.compose.ui.draw.shadow
 import androidx.compose.ui.geometry.CornerRadius
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
@@ -286,6 +287,11 @@ fun EditorialTopBar(
     modifier: Modifier = Modifier
 ) {
     val bachatColors = LocalBachatColors.current
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+    val shadowTint = Color(0xFF0B3B2E)
+    val ceramicBg = if (isLight) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.surfaceVariant
+    val ceramicBorder = if (isLight) Color(0xFFE0DDD4) else bachatColors.cardBorder
+
     Row(
         modifier = modifier
             .fillMaxWidth()
@@ -298,20 +304,31 @@ fun EditorialTopBar(
                 .minimumInteractiveComponentSize()
                 .clip(CircleShape)
                 .pressScaleClickable(scaleDown = 0.90f, onClick = onAvatarClick)
-                .padding(6.dp)
                 .testTag("disca_avatar_button"),
             contentAlignment = Alignment.Center
         ) {
-            DiscaLineArtIcon(
-                size = 27.dp,
-                inkColor = MaterialTheme.colorScheme.onBackground,
-                statusDotColor = if (isLiveGps) bachatColors.savingsAccent else MaterialTheme.colorScheme.onSurfaceVariant
-            )
+            Surface(
+                modifier = Modifier
+                    .size(40.dp)
+                    .shadow(
+                        elevation = if (isLight) 6.dp else 0.dp,
+                        shape = CircleShape,
+                        ambientColor = shadowTint.copy(alpha = 0.12f),
+                        spotColor = shadowTint.copy(alpha = 0.18f)
+                    ),
+                shape = CircleShape,
+                color = ceramicBg,
+                border = BorderStroke(1.dp, ceramicBorder)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    DiscaLineArtIcon(
+                        size = 24.dp,
+                        inkColor = MaterialTheme.colorScheme.onBackground,
+                        statusDotColor = if (isLiveGps) bachatColors.savingsAccent else MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                }
+            }
         }
-
-        val isLight = MaterialTheme.colorScheme.background.red > 0.5f
-        val pillBg = if (isLight) Color(0xFFF5F4F0) else MaterialTheme.colorScheme.surfaceVariant
-        val pillBorder = if (isLight) Color(0xFFE0DDD5) else bachatColors.cardBorder
 
         Box(
             modifier = Modifier
@@ -324,13 +341,19 @@ fun EditorialTopBar(
             contentAlignment = Alignment.Center
         ) {
             Surface(
+                modifier = Modifier.shadow(
+                    elevation = if (isLight) 7.dp else 0.dp,
+                    shape = RoundedCornerShape(50),
+                    ambientColor = shadowTint.copy(alpha = 0.12f),
+                    spotColor = shadowTint.copy(alpha = 0.18f)
+                ),
                 shape = RoundedCornerShape(50),
-                color = pillBg,
-                border = BorderStroke(1.dp, pillBorder),
+                color = ceramicBg,
+                border = BorderStroke(1.dp, ceramicBorder),
                 shadowElevation = 0.dp
             ) {
                 Row(
-                    modifier = Modifier.padding(horizontal = 12.dp, vertical = 6.dp),
+                    modifier = Modifier.padding(horizontal = 14.dp, vertical = 8.dp),
                     verticalAlignment = Alignment.CenterVertically,
                     horizontalArrangement = Arrangement.spacedBy(5.dp)
                 ) {
@@ -369,25 +392,40 @@ fun EditorialTopBar(
                 .minimumInteractiveComponentSize()
                 .clip(CircleShape)
                 .pressScaleClickable(scaleDown = 0.90f, onClick = onNotificationsClick)
-                .padding(6.dp)
                 .testTag("top_notifications_button"),
             contentAlignment = Alignment.Center
         ) {
-            Icon(
-                imageVector = Icons.Outlined.Notifications,
-                contentDescription = "Notifications and alerts",
-                tint = MaterialTheme.colorScheme.onBackground,
-                modifier = Modifier.size(23.dp)
-            )
-            if (hasUnreadOffers) {
-                Box(
-                    modifier = Modifier
-                        .align(Alignment.TopEnd)
-                        .padding(top = 2.dp, end = 2.dp)
-                        .size(7.dp)
-                        .clip(CircleShape)
-                        .background(bachatColors.savingsAccent)
-                )
+            Surface(
+                modifier = Modifier
+                    .size(40.dp)
+                    .shadow(
+                        elevation = if (isLight) 6.dp else 0.dp,
+                        shape = CircleShape,
+                        ambientColor = shadowTint.copy(alpha = 0.12f),
+                        spotColor = shadowTint.copy(alpha = 0.18f)
+                    ),
+                shape = CircleShape,
+                color = ceramicBg,
+                border = BorderStroke(1.dp, ceramicBorder)
+            ) {
+                Box(contentAlignment = Alignment.Center) {
+                    Icon(
+                        imageVector = Icons.Outlined.Notifications,
+                        contentDescription = "Notifications and alerts",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(21.dp)
+                    )
+                    if (hasUnreadOffers) {
+                        Box(
+                            modifier = Modifier
+                                .align(Alignment.TopEnd)
+                                .padding(top = 8.dp, end = 8.dp)
+                                .size(7.dp)
+                                .clip(CircleShape)
+                                .background(bachatColors.savingsAccent)
+                        )
+                    }
+                }
             }
         }
     }
@@ -2426,23 +2464,34 @@ fun EditorialBottomNav(
     modifier: Modifier = Modifier
 ) {
     val bachatColors = LocalBachatColors.current
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+    val shadowTint = Color(0xFF0B3B2E)
+
     Surface(
-        modifier = modifier.fillMaxWidth(),
-        color = MaterialTheme.colorScheme.surface,
+        modifier = modifier
+            .fillMaxWidth()
+            .shadow(
+                elevation = if (isLight) 16.dp else 0.dp,
+                ambientColor = shadowTint.copy(alpha = 0.14f),
+                spotColor = shadowTint.copy(alpha = 0.18f)
+            ),
+        color = if (isLight) Color(0xFFFCFBF8) else MaterialTheme.colorScheme.surface,
         shadowElevation = 0.dp
     ) {
         Column(modifier = Modifier.fillMaxWidth()) {
-            HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
+            HorizontalDivider(
+                thickness = 1.dp,
+                color = if (isLight) Color(0xFFE1DED6) else bachatColors.cardBorder
+            )
             Row(
                 modifier = Modifier
                     .fillMaxWidth()
                     .navigationBarsPadding()
-                    .padding(horizontal = 8.dp, vertical = 6.dp),
+                    .padding(horizontal = 10.dp, vertical = 7.dp),
                 horizontalArrangement = Arrangement.SpaceEvenly,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                val isLight = MaterialTheme.colorScheme.background.red > 0.5f
-                val inactiveTint = if (isLight) Color(0xFF4B5563) else MaterialTheme.colorScheme.onSurfaceVariant
+                val inactiveTint = if (isLight) Color(0xFF56606B) else MaterialTheme.colorScheme.onSurfaceVariant
                 items.forEach { tab ->
                     val selected = selectedRoute == tab.route
                     val contentTint by animateColorAsState(
@@ -2450,24 +2499,37 @@ fun EditorialBottomNav(
                         animationSpec = spring(),
                         label = "nav_tint"
                     )
+                    val pillBg by animateColorAsState(
+                        targetValue = if (selected) bachatColors.navIndicatorBg else Color.Transparent,
+                        animationSpec = spring(),
+                        label = "nav_pill_bg"
+                    )
 
                     Column(
                         modifier = Modifier
                             .weight(1f)
                             .minimumInteractiveComponentSize()
-                            .clip(RoundedCornerShape(10.dp))
+                            .clip(RoundedCornerShape(14.dp))
                             .pressScaleClickable(scaleDown = 0.90f) { onSelectTab(tab) }
-                            .padding(vertical = 6.dp)
+                            .padding(vertical = 4.dp)
                             .testTag(tab.testTag),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(3.dp)
                     ) {
-                        Icon(
-                            imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
-                            contentDescription = tab.label,
-                            tint = contentTint,
-                            modifier = Modifier.size(22.dp)
-                        )
+                        Box(
+                            modifier = Modifier
+                                .clip(RoundedCornerShape(50))
+                                .background(pillBg)
+                                .padding(horizontal = 16.dp, vertical = 4.dp),
+                            contentAlignment = Alignment.Center
+                        ) {
+                            Icon(
+                                imageVector = if (selected) tab.selectedIcon else tab.unselectedIcon,
+                                contentDescription = tab.label,
+                                tint = contentTint,
+                                modifier = Modifier.size(21.dp)
+                            )
+                        }
                         Text(
                             text = tab.label,
                             style = MaterialTheme.typography.labelSmall.copy(

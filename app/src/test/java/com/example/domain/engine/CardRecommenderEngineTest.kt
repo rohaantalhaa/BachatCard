@@ -450,4 +450,65 @@ class CardRecommenderEngineTest {
         assertEquals(7580, result.betterUnownedOption?.savedAmount)
         assertTrue(result.betterUnownedOption?.meetsMinSpend == true)
     }
+
+    @Test
+    fun `stacksWithRewards adds deal and reward savings instead of taking max`() {
+        val card = WalletCard(
+            id = 1,
+            bank = "SadaPay",
+            network = "Mastercard",
+            type = "Debit",
+            tier = "Platinum",
+            fxMarkupPercent = 1.0,
+            rewardRatePercent = 2.0, // 2% of 28,000 = 560 PKR
+            isEnabled = true
+        )
+        val nonStackingDeal = BankDeal(
+            id = "fx_no_stack",
+            merchantId = "netflix",
+            merchantName = "Netflix",
+            category = "Online",
+            bank = "SadaPay",
+            countryCode = "GLOBAL",
+            currencyCode = "USD",
+            eligibleNetworks = listOf("Mastercard"),
+            eligibleTypes = listOf("Debit"),
+            eligibleTiers = listOf("Platinum"),
+            discountPercent = 5, // 5% of $100 = $5 = 1,400 PKR
+            maxCapAmount = 10,
+            minSpendAmount = 5,
+            validDays = emptyList(),
+            orderTypes = emptyList(),
+            cities = listOf("All"),
+            notes = "Non-stacking 5%",
+            stacksWithRewards = false
+        )
+        val stackingDeal = nonStackingDeal.copy(
+            id = "fx_stack",
+            stacksWithRewards = true
+        )
+
+        val nonStackResult = CardRecommenderEngine.recommendForForeignOrOnline(
+            ownedCards = listOf(card),
+            allDeals = listOf(nonStackingDeal),
+            merchantBrandId = "netflix",
+            foreignAmount = 100.0,
+            currencyCode = "USD",
+            rateToPkr = 280.0,
+            whtPercent = 5.0
+        )
+        val stackResult = CardRecommenderEngine.recommendForForeignOrOnline(
+            ownedCards = listOf(card),
+            allDeals = listOf(stackingDeal),
+            merchantBrandId = "netflix",
+            foreignAmount = 100.0,
+            currencyCode = "USD",
+            rateToPkr = 280.0,
+            whtPercent = 5.0
+        )
+
+        assertEquals(1400, nonStackResult.bestCard?.dealOrRewardSavingsPkr)
+        assertEquals(1960, stackResult.bestCard?.dealOrRewardSavingsPkr)
+        assertEquals(560, nonStackResult.bestCard!!.netEffectiveCostPkr - stackResult.bestCard!!.netEffectiveCostPkr)
+    }
 }

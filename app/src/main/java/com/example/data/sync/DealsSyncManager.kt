@@ -54,8 +54,14 @@ class DealsSyncManager(
             .build()
     }
 
-    suspend fun syncRelevantCountries(): DealsSyncOutcome = withContext(Dispatchers.IO) {
+    suspend fun syncRelevantCountries(
+        force: Boolean = false,
+        nowMillis: Long = System.currentTimeMillis()
+    ): DealsSyncOutcome = withContext(Dispatchers.IO) {
         val settings = repository.preferences.getSettingsSnapshot()
+        if (!force && isSyncFresh(settings.lastDealsSyncMillis, nowMillis)) {
+            return@withContext DealsSyncOutcome.UpToDate("Up to date • synced within 24h")
+        }
         val baseUrl = settings.cdnBaseUrl.let { if (it.endsWith("/")) it else "$it/" }
         val manifestJson = fetchUrlText("${baseUrl}manifest.json")
             ?: return@withContext DealsSyncOutcome.OfflineFallback("Offline • using local deals dataset")
@@ -142,6 +148,11 @@ class DealsSyncManager(
     }
 
     companion object {
+        const val TWENTY_FOUR_HOURS_MILLIS = 24L * 60L * 60L * 1000L
+
+        fun isSyncFresh(lastSyncMillis: Long, nowMillis: Long = System.currentTimeMillis()): Boolean =
+            lastSyncMillis > 0L && (nowMillis - lastSyncMillis) in 0L until TWENTY_FOUR_HOURS_MILLIS
+
         fun verifySha256(content: String, expectedHex: String): Boolean {
             val digest = MessageDigest.getInstance("SHA-256")
                 .digest(content.toByteArray(Charsets.UTF_8))

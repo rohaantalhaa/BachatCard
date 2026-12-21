@@ -2,16 +2,23 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Warm-White Editorial Canvas & Hairline Tokens (Light Primary)
-val EditorialPaperBg = Color(0xFFFAF9F6)
+// Layered Pearl-Stone Editorial Canvas & Hairline Tokens (Light Primary)
+val EditorialPaperBg = Color(0xFFF1F0EB)
+val EditorialCanvasTop = Color(0xFFEAEFE9)
+val EditorialCanvasMid = Color(0xFFF3F1EC)
+val EditorialCanvasBottom = Color(0xFFE6E4DC)
 val EditorialPureWhite = Color(0xFFFFFFFF)
-val EditorialPillSurface = Color(0xFFF2F1ED)
+val EditorialCardCream = Color(0xFFFCFBF8)
+val EditorialInsetWell = Color(0xFFF0F4F1)
+val EditorialInsetBorder = Color(0xFFD7E2DC)
+val EditorialPillSurface = Color(0xFFECEAE3)
 val EditorialHairline = Color(0xFFD5D1C7)
 val EditorialWarmHairline = Color(0xFFDCD8CE)
+val EditorialShadowTint = Color(0xFF0B3B2E)
 
 val EditorialCharcoal = Color(0xFF111827)
-val EditorialSlateMuted = Color(0xFF5A626E)
-val EditorialSlateSubtle = Color(0xFF8C94A0)
+val EditorialSlateMuted = Color(0xFF56606B)
+val EditorialSlateSubtle = Color(0xFF838C98)
 
 // Single Refined Forest Emerald Accent
 val ForestEmerald = Color(0xFF047857)

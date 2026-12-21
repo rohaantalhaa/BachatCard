@@ -120,7 +120,8 @@ data class BachatUiState(
     val hasNotificationPermission: Boolean = false,
     val isDeviceLocationEnabled: Boolean = true,
     val isDetectingLocation: Boolean = false,
-    val hasGpsCityLock: Boolean = false
+    val hasGpsCityLock: Boolean = false,
+    val isUnbundledCountry: Boolean = false
 )
 
 private data class PermSnapshot(
@@ -151,6 +152,8 @@ class BachatViewModel(
     private var lastSyncedCoords: Pair<Double, Double>? = null
     private var hasWarnedLocationOff: Boolean = false
     private var lastCountryMismatchKey: String? = null
+    private var lastLogSignature: String? = null
+    private var lastLogTimestampMillis: Long = 0L
 
     private val _events = MutableSharedFlow<String>()
     val events = _events.asSharedFlow()
@@ -431,7 +434,8 @@ class BachatViewModel(
             hasNotificationPermission = perms.notifications,
             isDeviceLocationEnabled = perms.deviceLocationOn,
             isDetectingLocation = perms.detecting,
-            hasGpsCityLock = !controls.detectedCity.isNullOrBlank()
+            hasGpsCityLock = !controls.detectedCity.isNullOrBlank(),
+            isUnbundledCountry = countryMerchants.isEmpty() && allMerchants.isNotEmpty()
         )
     }.stateIn(
         scope = viewModelScope,
@@ -447,7 +451,16 @@ class BachatViewModel(
             merchantsFlow.value = repository.getMerchants()
             dealsFlow.value = repository.getDeals()
             refreshPermissionsAndCoordinates()
-            liveFxRateManager?.syncLiveRates(force = false)
+            launch {
+                val outcome = dealsSyncManager?.syncRelevantCountries(force = false)
+                if (outcome is DealsSyncOutcome.Updated) {
+                    dealsFlow.value = repository.getDeals(forceReload = true)
+                    BachatVerdictWidget.refreshAll(appContext)
+                }
+            }
+            launch {
+                liveFxRateManager?.syncLiveRates(force = false)
+            }
         }
     }
 
@@ -600,13 +613,13 @@ class BachatViewModel(
 
     fun completeDiscaIntro() {
         viewModelScope.launch {
-            repository.preferences.setDiscaIntroSeen(true)
+            repository.preferences.setOnboardingCompleted(true)
         }
     }
 
     fun reopenDiscaIntro() {
         viewModelScope.launch {
-            repository.preferences.setDiscaIntroSeen(false)
+            repository.preferences.setOnboardingCompleted(false)
         }
     }
 
@@ -696,7 +709,7 @@ class BachatViewModel(
         val manager = dealsSyncManager ?: return
         viewModelScope.launch {
             isSyncingDealsFlow.value = true
-            val outcome = manager.syncRelevantCountries()
+            val outcome = manager.syncRelevantCountries(force = true)
             dealsFlow.value = repository.getDeals(forceReload = true)
             isSyncingDealsFlow.value = false
             when (outcome) {
@@ -843,6 +856,9 @@ class BachatViewModel(
         val netPkr = (best.netPayableAmount * rateToPkr).roundToInt()
         val isAbroad = !rec.currencyCode.equals("PKR", true)
 
+        val logSig = "best_${merchant.brandId}_${best.card.id}_${rawBill}_${best.savedAmount}_${rec.currencyCode}"
+        if (!shouldAllowLogEvent(logSig)) return
+
         viewModelScope.launch {
             repository.logSavings(
                 SavingsRecord(
@@ -875,6 +891,9 @@ class BachatViewModel(
         val preset = globalOnlineMerchants.firstOrNull { it.brandId == state.nearMeControls.selectedOnlineBrandId }
         val savedPkr = maxOf(fx.savingsVsWorstCardPkr, best.dealOrRewardSavingsPkr)
         if (savedPkr <= 0 && fx.basePkr <= 0) return
+
+        val logSig = "fx_${preset?.brandId ?: "online_fx"}_${best.card.id}_${fx.basePkr}_${savedPkr}_${fx.currencyCode}"
+        if (!shouldAllowLogEvent(logSig)) return
 
         viewModelScope.launch {
             repository.logSavings(
@@ -917,6 +936,9 @@ class BachatViewModel(
         val worstMarkup = state.walletCards.filter { it.isEnabled }.maxOfOrNull { it.fxMarkupPercent } ?: 4.5
         val chosenMarkup = chosenCard?.fxMarkupPercent ?: 3.5
         val fxSavedPkr = ((worstMarkup - chosenMarkup).coerceAtLeast(0.0) / 100.0 * pkrTotal).roundToInt()
+
+        val logSig = "trip_${merchantName.trim().lowercase()}_${chosenCard?.id ?: 0L}_${pkrTotal}_${foreignCurrencyCode}"
+        if (!shouldAllowLogEvent(logSig)) return
 
         viewModelScope.launch {
             repository.logSavings(
@@ -1000,6 +1022,9 @@ class BachatViewModel(
             repository.preferences.setHomeCountry(countryCode)
             val country = AppCountry.fromCode(countryCode)
             selectDefaultMerchantForCountry(country)
+            nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
+                onlineCurrencyCode = country.currencyCode
+            )
             _events.emit("Home country set to ${country.displayName}")
         }
     }
@@ -1244,18 +1269,43 @@ class BachatViewModel(
         }
     }
 
+    internal fun shouldAllowLogEvent(
+        signature: String,
+        nowMillis: Long = System.currentTimeMillis()
+    ): Boolean {
+        val prevSig = lastLogSignature
+        val elapsed = nowMillis - lastLogTimestampMillis
+        if (prevSig == signature && elapsed in 0L until LOG_DEBOUNCE_MILLIS) {
+            return false
+        }
+        lastLogSignature = signature
+        lastLogTimestampMillis = nowMillis
+        return true
+    }
+
     private suspend fun selectDefaultMerchantForCountry(country: AppCountry) {
         val match = merchantsFlow.value.firstOrNull {
             it.countryCode.equals(country.code, ignoreCase = true)
         }
+        val currentBrand = nearMeControlsFlow.value.selectedOnlineBrandId
+        val isGlobalOnlineBrand = currentBrand in GLOBAL_ONLINE_DEAL_BRANDS
+        val nextOnlineBrand = if (match == null && !isGlobalOnlineBrand) "netflix" else currentBrand
+
         nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
-            activeMerchantId = match?.id
+            activeMerchantId = match?.id,
+            selectedOnlineBrandId = nextOnlineBrand,
+            onlineCurrencyCode = country.currencyCode
         )
         if (match != null) {
             repository.preferences.setLastDetectedMerchantId(match.id)
         }
         refreshPermissionsAndCoordinates()
         BachatVerdictWidget.refreshAll(appContext)
+    }
+
+    companion object {
+        const val LOG_DEBOUNCE_MILLIS = 3_000L
+        private val GLOBAL_ONLINE_DEAL_BRANDS = setOf("netflix", "spotify", "apple", "amazon", "aliexpress")
     }
 
     private fun filterDeals(

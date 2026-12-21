@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
@@ -49,6 +50,7 @@ import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.saveable.rememberSaveable
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
@@ -73,12 +75,16 @@ import com.example.ui.components.CountryTravelSheet
 import com.example.ui.components.EditorialBottomNav
 import com.example.ui.components.EditorialNavTab
 import com.example.ui.components.EditorialTopBar
+import com.example.ui.screens.AppLaunchDestination
 import com.example.ui.screens.DealsExplorerScreen
+import com.example.ui.screens.DiscaBrandSplash
 import com.example.ui.screens.DiscaIntroScreen
 import com.example.ui.screens.MyCardsScreen
 import com.example.ui.screens.NearMeScreen
 import com.example.ui.screens.SavingsAlertsScreen
+import com.example.ui.screens.resolveLaunchDestination
 import com.example.ui.theme.BachatCardTheme
+import kotlinx.coroutines.delay
 import kotlinx.coroutines.flow.MutableStateFlow
 
 enum class BachatTab(
@@ -118,8 +124,11 @@ class MainActivity : ComponentActivity() {
             val uiState by viewModel.uiState.collectAsStateWithLifecycle()
             val pendingMerchantId by deepLinkMerchantId.collectAsStateWithLifecycle()
 
+            var brandSplashFinished by rememberSaveable { mutableStateOf(false) }
+
             LaunchedEffect(pendingMerchantId) {
                 pendingMerchantId?.let { id ->
+                    brandSplashFinished = true
                     viewModel.completeDiscaIntro()
                     viewModel.selectMerchantById(id)
                     deepLinkMerchantId.value = null
@@ -163,43 +172,66 @@ class MainActivity : ComponentActivity() {
                 else -> "Enable GPS"
             }
 
+            val launchDestination = resolveLaunchDestination(
+                isLoading = uiState.isLoading,
+                onboardingCompleted = uiState.settings.onboardingCompleted,
+                brandSplashFinished = brandSplashFinished
+            )
+
+            LaunchedEffect(launchDestination) {
+                if (launchDestination == AppLaunchDestination.BRAND_SPLASH) {
+                    delay(500L)
+                    brandSplashFinished = true
+                }
+            }
+
             BachatCardTheme(darkTheme = darkTheme) {
                 Crossfade(
-                    targetState = uiState.settings.hasSeenDiscaIntro,
-                    label = "intro_to_app"
-                ) { seenIntro ->
-                    if (!seenIntro && !uiState.isLoading) {
-                        DiscaIntroScreen(
-                            hasLocationPermission = uiState.hasAnyLocation && uiState.hasGpsCityLock,
-                            hasNotificationPermission = uiState.hasNotificationPermission,
-                            detectedCity = introLocationLabel,
-                            onRequestLocation = {
-                                foregroundLocationLauncher.launch(
-                                    arrayOf(
-                                        Manifest.permission.ACCESS_FINE_LOCATION,
-                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                    targetState = launchDestination,
+                    animationSpec = tween(durationMillis = 320),
+                    label = "launch_destination_crossfade"
+                ) { destination ->
+                    when (destination) {
+                        AppLaunchDestination.LOADING_SPLASH,
+                        AppLaunchDestination.BRAND_SPLASH -> {
+                            DiscaBrandSplash(isDarkTheme = darkTheme)
+                        }
+                        AppLaunchDestination.ONBOARDING_PERMISSIONS -> {
+                            DiscaIntroScreen(
+                                hasLocationPermission = uiState.hasAnyLocation && uiState.hasGpsCityLock,
+                                hasNotificationPermission = uiState.hasNotificationPermission,
+                                detectedCity = introLocationLabel,
+                                isDarkTheme = darkTheme,
+                                onRequestLocation = {
+                                    foregroundLocationLauncher.launch(
+                                        arrayOf(
+                                            Manifest.permission.ACCESS_FINE_LOCATION,
+                                            Manifest.permission.ACCESS_COARSE_LOCATION
+                                        )
                                     )
-                                )
-                            },
-                            onRequestNotifications = {
-                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
-                                    notificationPermissionLauncher.launch(
-                                        Manifest.permission.POST_NOTIFICATIONS
-                                    )
-                                } else {
-                                    viewModel.setNotificationsEnabled(true)
+                                },
+                                onRequestNotifications = {
+                                    if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                        notificationPermissionLauncher.launch(
+                                            Manifest.permission.POST_NOTIFICATIONS
+                                        )
+                                    } else {
+                                        viewModel.setNotificationsEnabled(true)
+                                    }
+                                },
+                                onContinue = {
+                                    brandSplashFinished = true
+                                    viewModel.refreshPermissionsAndCoordinates()
+                                    viewModel.completeDiscaIntro()
                                 }
-                            },
-                            onContinue = {
-                                viewModel.refreshPermissionsAndCoordinates()
-                                viewModel.completeDiscaIntro()
-                            }
-                        )
-                    } else {
-                        BachatRootShell(
-                            viewModel = viewModel,
-                            isDarkTheme = darkTheme
-                        )
+                            )
+                        }
+                        AppLaunchDestination.HOME -> {
+                            BachatRootShell(
+                                viewModel = viewModel,
+                                isDarkTheme = darkTheme
+                            )
+                        }
                     }
                 }
             }

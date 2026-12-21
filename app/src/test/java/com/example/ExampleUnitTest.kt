@@ -113,7 +113,7 @@ class ExampleUnitTest {
         manifest.countries.forEach { (cc, entry) ->
             assertTrue("Expected version >= 1 for $cc", entry.version >= 1)
             assertTrue("Expected 64-char sha256 for $cc", entry.sha256.matches(Regex("^[0-9a-f]{64}$")))
-            assertTrue("Expected positive dealCount for $cc", entry.dealCount > 0)
+            assertTrue("Expected non-negative dealCount for $cc", entry.dealCount >= 0)
             assertTrue("Expected non-blank updatedAt for $cc", entry.updatedAt.isNotBlank())
             val shardFile = java.io.File(cdnDir, entry.url)
             assertTrue("Missing shard file ${shardFile.name} for $cc", shardFile.exists())

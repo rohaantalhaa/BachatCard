@@ -53,10 +53,48 @@ class ExampleRobolectricTest {
         val deals = assetDataSource.loadDeals()
 
         assertTrue("Expected Pakistan + international merchants", merchants.size >= 40)
-        assertTrue("Expected sharded country + global deals", deals.size >= 35)
-        assertTrue("Expected UAE deals loaded", assetDataSource.loadDealsForCountry("AE").any { it.countryCode == "AE" })
-        assertTrue("Expected Malaysia deals loaded", assetDataSource.loadDealsForCountry("MY").any { it.countryCode == "MY" })
-        assertTrue("Expected Singapore deals loaded", assetDataSource.loadDealsForCountry("SG").any { it.countryCode == "SG" })
+        assertTrue("Expected zero bundled dummy deals", deals.isEmpty())
+
+        val fixtureDeals = listOf(
+            com.example.domain.model.BankDeal(
+                id = "kfc_meezan_plat_fixture",
+                merchantId = "kfc",
+                merchantName = "KFC",
+                category = "Dining",
+                bank = "Meezan Bank",
+                countryCode = "PK",
+                currencyCode = "PKR",
+                eligibleNetworks = listOf("Mastercard"),
+                eligibleTypes = listOf("Debit"),
+                eligibleTiers = listOf("Platinum"),
+                discountPercent = 25,
+                maxCapAmount = 750,
+                minSpendAmount = 500,
+                validDays = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
+                orderTypes = listOf("Dine-In"),
+                cities = listOf("All"),
+                notes = "Test fixture"
+            ),
+            com.example.domain.model.BankDeal(
+                id = "kfc_alfalah_plat_fixture",
+                merchantId = "kfc",
+                merchantName = "KFC",
+                category = "Dining",
+                bank = "Bank Alfalah",
+                countryCode = "PK",
+                currencyCode = "PKR",
+                eligibleNetworks = listOf("Visa"),
+                eligibleTypes = listOf("Credit"),
+                eligibleTiers = listOf("Platinum"),
+                discountPercent = 40,
+                maxCapAmount = 1500,
+                minSpendAmount = 1000,
+                validDays = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
+                orderTypes = listOf("Dine-In"),
+                cities = listOf("All"),
+                notes = "Test fixture"
+            )
+        )
 
         val meezanWallet = listOf(
             WalletCard(
@@ -72,7 +110,7 @@ class ExampleRobolectricTest {
         val kfcVerdict = CardRecommenderEngine.recommend(
             merchantBrandId = "kfc",
             ownedCards = meezanWallet,
-            allDeals = deals,
+            allDeals = fixtureDeals,
             billAmountPkr = 3000,
             dayOfWeek = DayOfWeek.FRIDAY,
             orderType = OrderType.DINE_IN,
@@ -236,7 +274,7 @@ class ExampleRobolectricTest {
             .build()
 
         val syncManager = DealsSyncManager(context, repo, dataSource, fakeClient)
-        val outcome = syncManager.syncRelevantCountries()
+        val outcome = syncManager.syncRelevantCountries(force = true)
         assertTrue(outcome is DealsSyncOutcome.Updated)
         assertEquals(99, prefs.getSettingsSnapshot().versionForCountry("PK"))
         val reloaded = dataSource.loadDeals(forceReload = true)
@@ -260,10 +298,31 @@ class ExampleRobolectricTest {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val assetDataSource = DealsAssetDataSource(context)
         val merchants = assetDataSource.loadMerchants()
-        val deals = assetDataSource.loadDealsForCountry("PK")
 
         val attockMerchants = merchants.filter { it.city.equals("Attock", ignoreCase = true) }
         assertTrue("Expected Attock merchants in merchants.json", attockMerchants.size >= 5)
+
+        val deals = listOf(
+            com.example.domain.model.BankDeal(
+                id = "cheezious_hbl_attock",
+                merchantId = "cheezious",
+                merchantName = "Cheezious",
+                category = "Dining",
+                bank = "HBL",
+                countryCode = "PK",
+                currencyCode = "PKR",
+                eligibleNetworks = listOf("Visa"),
+                eligibleTypes = listOf("Credit"),
+                eligibleTiers = listOf("Gold"),
+                discountPercent = 20,
+                maxCapAmount = 1000,
+                minSpendAmount = 500,
+                validDays = listOf("FRI"),
+                orderTypes = listOf("Dine-In"),
+                cities = listOf("Attock"),
+                notes = "Attock-only test fixture"
+            )
+        )
 
         val hblCard = listOf(
             WalletCard(
@@ -292,7 +351,7 @@ class ExampleRobolectricTest {
             it.cities.any { c -> c.equals("Attock", true) } &&
                 CardRecommenderEngine.isDealValidInCity(it, "Attock")
         }
-        assertTrue("Expected Attock-exclusive offers when city is Attock", attockOnlyDealsInAttock.size >= 4)
+        assertEquals(1, attockOnlyDealsInAttock.size)
 
         val attockOnlyDealsInLahore = deals.filter {
             it.cities.any { c -> c.equals("Attock", true) } &&
@@ -356,7 +415,7 @@ class ExampleRobolectricTest {
                 .build()
         }.build()
 
-        val mismatchOutcome = DealsSyncManager(context, repo, dataSource, mismatchClient).syncRelevantCountries()
+        val mismatchOutcome = DealsSyncManager(context, repo, dataSource, mismatchClient).syncRelevantCountries(force = true)
         assertTrue(mismatchOutcome is DealsSyncOutcome.UpToDate)
         assertFalse(dataSource.loadDeals(forceReload = true).any { it.id == "bad_sha_deal" })
 
@@ -382,7 +441,7 @@ class ExampleRobolectricTest {
                 .build()
         }.build()
 
-        val missingOutcome = DealsSyncManager(context, repo, dataSource, missingShaClient).syncRelevantCountries()
+        val missingOutcome = DealsSyncManager(context, repo, dataSource, missingShaClient).syncRelevantCountries(force = true)
         assertTrue(missingOutcome is DealsSyncOutcome.UpToDate)
         assertFalse(dataSource.loadDeals(forceReload = true).any { it.id == "bad_sha_deal" })
 
@@ -397,7 +456,7 @@ class ExampleRobolectricTest {
                 .build()
         }.build()
 
-        val errOutcome = DealsSyncManager(context, repo, dataSource, error500Client).syncRelevantCountries()
+        val errOutcome = DealsSyncManager(context, repo, dataSource, error500Client).syncRelevantCountries(force = true)
         assertTrue(errOutcome is DealsSyncOutcome.OfflineFallback)
     }
 
@@ -467,5 +526,138 @@ class ExampleRobolectricTest {
         val updatedSettings = prefs.getSettingsSnapshot()
         assertEquals("Lahore", updatedSettings.selectedCity)
         assertEquals("US", updatedSettings.simulatedGpsPromptCountryCode)
+    }
+
+    @Test
+    fun `deals sync 24h ttl skips network when fresh and fetches when stale or forced`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = BachatDatabase.getInstance(context)
+        val prefs = UserPreferencesRepository(context)
+        val dataSource = DealsAssetDataSource(context)
+        val repo = BachatRepository(db.bachatDao(), prefs, dataSource)
+
+        var networkHits = 0
+        val countingClient = OkHttpClient.Builder().addInterceptor { chain ->
+            networkHits++
+            val emptyManifest = """{"schemaVersion":1,"generatedAt":"2026-12-21T00:00:00Z","countries":{}}"""
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(emptyManifest.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+
+        val now = 1_766_300_000_000L
+        prefs.updateDealsSyncMetadata("Checked", timestampMillis = now - (2L * 60L * 60L * 1000L))
+        val manager = DealsSyncManager(context, repo, dataSource, countingClient)
+
+        // Fresh (2h old): must NOT hit network
+        val freshOutcome = manager.syncRelevantCountries(force = false, nowMillis = now)
+        assertTrue(freshOutcome is DealsSyncOutcome.UpToDate)
+        assertEquals(0, networkHits)
+
+        // Stale (25h old): must hit network
+        prefs.updateDealsSyncMetadata("Checked", timestampMillis = now - (25L * 60L * 60L * 1000L))
+        manager.syncRelevantCountries(force = false, nowMillis = now)
+        assertEquals(1, networkHits)
+
+        // Forced when fresh: must still hit network
+        prefs.updateDealsSyncMetadata("Checked", timestampMillis = now - 1_000L)
+        manager.syncRelevantCountries(force = true, nowMillis = now)
+        assertEquals(2, networkHits)
+    }
+
+    @Test
+    fun `unbundled countries TR and CA rank low FX cards cleanly with zero dummy bundled deals`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val dataSource = DealsAssetDataSource(context)
+        val merchants = dataSource.loadMerchants()
+        val wallet = listOf(
+            WalletCard(id = 1, bank = "SadaPay", network = "Mastercard", type = "Debit", tier = "Platinum", fxMarkupPercent = 1.0, rewardRatePercent = 1.5),
+            WalletCard(id = 2, bank = "HBL", network = "Visa", type = "Credit", tier = "Gold", fxMarkupPercent = 3.5, rewardRatePercent = 1.0)
+        )
+
+        for (code in listOf("TR", "CA")) {
+            assertTrue("Expected $code to have no local merchants", merchants.none { it.countryCode.equals(code, true) })
+            val deals = dataSource.loadDealsForCountry(code)
+            val country = com.example.domain.model.AppCountry.fromCode(code)
+            val fx = CardRecommenderEngine.recommendForForeignOrOnline(
+                ownedCards = wallet,
+                allDeals = deals,
+                merchantBrandId = "netflix",
+                foreignAmount = 50.0,
+                currencyCode = country.currencyCode,
+                rateToPkr = country.defaultRateToPkr,
+                whtPercent = 5.0
+            )
+            assertEquals("SadaPay", fx.bestCard?.card?.bank)
+        }
+    }
+
+    @Test
+    fun `double tap logging within 3 seconds is debounced`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = BachatDatabase.getInstance(context)
+        val prefs = UserPreferencesRepository(context)
+        val dataSource = DealsAssetDataSource(context)
+        val repo = BachatRepository(db.bachatDao(), prefs, dataSource)
+        val vm = com.example.ui.BachatViewModel(context, repo, com.example.geofence.GeofenceManager(context, repo))
+
+        val t0 = 1_000_000L
+        assertTrue(vm.shouldAllowLogEvent("best_kfc_1_3000_750_PKR", nowMillis = t0))
+        assertFalse(vm.shouldAllowLogEvent("best_kfc_1_3000_750_PKR", nowMillis = t0 + 1_500L))
+        assertTrue(vm.shouldAllowLogEvent("best_mcd_1_2000_500_PKR", nowMillis = t0 + 1_500L))
+        assertTrue(vm.shouldAllowLogEvent("best_mcd_1_2000_500_PKR", nowMillis = t0 + 5_000L))
+    }
+
+    @Test
+    fun `onboardingCompleted true skips permission screen and opens brand splash then home`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = UserPreferencesRepository(context)
+
+        // Fresh install: onboarding not completed -> shows permission screen after load
+        prefs.setOnboardingCompleted(false)
+        val initial = prefs.getSettingsSnapshot()
+        assertFalse(initial.onboardingCompleted)
+        assertEquals(
+            com.example.ui.screens.AppLaunchDestination.LOADING_SPLASH,
+            com.example.ui.screens.resolveLaunchDestination(
+                isLoading = true,
+                onboardingCompleted = initial.onboardingCompleted,
+                brandSplashFinished = false
+            )
+        )
+        assertEquals(
+            com.example.ui.screens.AppLaunchDestination.ONBOARDING_PERMISSIONS,
+            com.example.ui.screens.resolveLaunchDestination(
+                isLoading = false,
+                onboardingCompleted = initial.onboardingCompleted,
+                brandSplashFinished = false
+            )
+        )
+
+        // Once completed: permission screen is skipped forever (brand splash -> home)
+        prefs.setOnboardingCompleted(true)
+        val completed = prefs.getSettingsSnapshot()
+        assertTrue(completed.onboardingCompleted)
+        assertTrue(completed.hasSeenDiscaIntro)
+        assertEquals(
+            com.example.ui.screens.AppLaunchDestination.BRAND_SPLASH,
+            com.example.ui.screens.resolveLaunchDestination(
+                isLoading = false,
+                onboardingCompleted = completed.onboardingCompleted,
+                brandSplashFinished = false
+            )
+        )
+        assertEquals(
+            com.example.ui.screens.AppLaunchDestination.HOME,
+            com.example.ui.screens.resolveLaunchDestination(
+                isLoading = false,
+                onboardingCompleted = completed.onboardingCompleted,
+                brandSplashFinished = true
+            )
+        )
     }
 }

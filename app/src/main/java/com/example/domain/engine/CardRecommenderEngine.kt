@@ -245,7 +245,11 @@ object CardRecommenderEngine {
             } ?: 0
 
             val rewardSavingsPkr = (basePkr * (card.rewardRatePercent / 100.0)).roundToInt()
-            val combinedSavings = max(dealSavingsPkr, rewardSavingsPkr)
+            val combinedSavings = if (bestCardDeal?.stacksWithRewards == true) {
+                dealSavingsPkr + rewardSavingsPkr
+            } else {
+                max(dealSavingsPkr, rewardSavingsPkr)
+            }
 
             val fxFeePkr = if (isForeign) {
                 (basePkr * (card.fxMarkupPercent / 100.0)).roundToInt()

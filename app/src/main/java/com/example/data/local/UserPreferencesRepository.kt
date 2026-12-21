@@ -28,6 +28,7 @@ enum class AppThemeMode(val label: String) {
 
 data class UserSettings(
     val hasSeenDiscaIntro: Boolean = false,
+    val onboardingCompleted: Boolean = false,
     val selectedCity: String = "Lahore",
     val useLiveGpsCity: Boolean = true,
     val homeCountryCode: String = "PK",
@@ -53,7 +54,7 @@ data class UserSettings(
     val registeredGeofenceCount: Int = 0,
     val syncedCountryVersions: Map<String, Int> = defaultBundledVersions(),
     val lastDealsSyncMillis: Long = 0L,
-    val lastDealsSyncStatus: String = "Bundled offline dataset",
+    val lastDealsSyncStatus: String = "No live offers synced yet",
     val lastDealsVerifiedDate: String = "",
     val cdnBaseUrl: String = BuildConfig.DEALS_CDN_BASE_URL
 ) {
@@ -64,7 +65,7 @@ data class UserSettings(
         get() = AppCountry.fromCode(homeCountryCode)
 
     fun versionForCountry(countryCode: String): Int =
-        syncedCountryVersions[countryCode.uppercase()] ?: 1
+        syncedCountryVersions[countryCode.uppercase()] ?: 0
 
     fun rateToPkr(currencyCode: String): Double {
         if (currencyCode.equals("PKR", ignoreCase = true)) return 1.0
@@ -80,12 +81,11 @@ data class UserSettings(
                 val fmt = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.ENGLISH)
                 "Checked ${fmt.format(java.util.Date(lastDealsSyncMillis))}"
             }
-            else -> "Bundled offline • not yet cloud-verified"
+            else -> "Waiting for live verified sync"
         }
 
     companion object {
-        fun defaultBundledVersions(): Map<String, Int> =
-            listOf("PK", "AE", "SA", "GB", "US", "MY", "SG").associateWith { 1 }
+        fun defaultBundledVersions(): Map<String, Int> = emptyMap()
     }
 }
 
@@ -95,6 +95,7 @@ class UserPreferencesRepository(private val context: Context) {
         val HAS_SEEDED_WALLET = booleanPreferencesKey("has_seeded_wallet")
         val PURGED_STARTER_CARDS_V1 = booleanPreferencesKey("purged_starter_cards_v1")
         val HAS_SEEN_DISCA_INTRO = booleanPreferencesKey("has_seen_disca_intro")
+        val ONBOARDING_COMPLETED = booleanPreferencesKey("onboarding_completed")
         val SELECTED_CITY = stringPreferencesKey("selected_city")
         val USE_LIVE_GPS_CITY = booleanPreferencesKey("use_live_gps_city")
         val HOME_COUNTRY_CODE = stringPreferencesKey("home_country_code")
@@ -135,8 +136,12 @@ class UserPreferencesRepository(private val context: Context) {
         val currentCode = prefs[Keys.CURRENT_COUNTRY_CODE] ?: homeCode
         val travelEnabled = prefs[Keys.TRAVEL_MODE_ENABLED] ?: false
 
+        val onboardingDone = prefs[Keys.ONBOARDING_COMPLETED]
+            ?: (prefs[Keys.HAS_SEEN_DISCA_INTRO] ?: false)
+
         UserSettings(
-            hasSeenDiscaIntro = prefs[Keys.HAS_SEEN_DISCA_INTRO] ?: false,
+            hasSeenDiscaIntro = onboardingDone,
+            onboardingCompleted = onboardingDone,
             selectedCity = prefs[Keys.SELECTED_CITY] ?: "Lahore",
             useLiveGpsCity = prefs[Keys.USE_LIVE_GPS_CITY] ?: true,
             homeCountryCode = homeCode,
@@ -164,7 +169,7 @@ class UserPreferencesRepository(private val context: Context) {
             registeredGeofenceCount = prefs[Keys.REGISTERED_GEOFENCE_COUNT] ?: 0,
             syncedCountryVersions = parsedVersions,
             lastDealsSyncMillis = prefs[Keys.LAST_DEALS_SYNC_MILLIS] ?: 0L,
-            lastDealsSyncStatus = prefs[Keys.LAST_DEALS_SYNC_STATUS] ?: "Bundled offline dataset",
+            lastDealsSyncStatus = prefs[Keys.LAST_DEALS_SYNC_STATUS] ?: "No live offers synced yet",
             lastDealsVerifiedDate = prefs[Keys.LAST_DEALS_VERIFIED_DATE] ?: "",
             cdnBaseUrl = prefs[Keys.CDN_BASE_URL]?.takeIf { it.isNotBlank() } ?: BuildConfig.DEALS_CDN_BASE_URL
         )
@@ -190,7 +195,14 @@ class UserPreferencesRepository(private val context: Context) {
     }
 
     suspend fun setDiscaIntroSeen(seen: Boolean) {
-        context.bachatDataStore.edit { it[Keys.HAS_SEEN_DISCA_INTRO] = seen }
+        setOnboardingCompleted(seen)
+    }
+
+    suspend fun setOnboardingCompleted(completed: Boolean) {
+        context.bachatDataStore.edit {
+            it[Keys.ONBOARDING_COMPLETED] = completed
+            it[Keys.HAS_SEEN_DISCA_INTRO] = completed
+        }
     }
 
     suspend fun setSelectedCity(city: String, manualOverride: Boolean = false) {

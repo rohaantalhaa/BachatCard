@@ -39,9 +39,9 @@ data class BachatSemanticColors(
 
 val LocalBachatColors = staticCompositionLocalOf {
     BachatSemanticColors(
-        canvasTop = EditorialPaperBg,
-        canvasMid = EditorialPaperBg,
-        canvasBottom = EditorialPaperBg,
+        canvasTop = EditorialCanvasTop,
+        canvasMid = EditorialCanvasMid,
+        canvasBottom = EditorialCanvasBottom,
         cardElevated = EditorialPureWhite,
         cardBorder = EditorialWarmHairline,
         savingsAccent = ForestEmerald,
@@ -57,7 +57,7 @@ val LocalBachatColors = staticCompositionLocalOf {
         heroStart = ForestEmerald,
         heroEnd = ForestEmeraldDeep,
         subtleSurface = EditorialPillSurface,
-        navIndicatorBg = Color.Transparent,
+        navIndicatorBg = Color(0xFFE3EFE9),
         navIndicatorFg = ForestEmerald,
         wavePrimary = ForestEmerald,
         waveSecondary = EditorialAmber,
@@ -152,9 +152,9 @@ fun BachatCardTheme(
         )
     } else {
         BachatSemanticColors(
-            canvasTop = EditorialPaperBg,
-            canvasMid = EditorialPaperBg,
-            canvasBottom = EditorialPaperBg,
+            canvasTop = EditorialCanvasTop,
+            canvasMid = EditorialCanvasMid,
+            canvasBottom = EditorialCanvasBottom,
             cardElevated = EditorialPureWhite,
             cardBorder = EditorialWarmHairline,
             savingsAccent = ForestEmerald,
@@ -170,7 +170,7 @@ fun BachatCardTheme(
             heroStart = ForestEmerald,
             heroEnd = ForestEmeraldDeep,
             subtleSurface = EditorialPillSurface,
-            navIndicatorBg = Color.Transparent,
+            navIndicatorBg = Color(0xFFE3EFE9),
             navIndicatorFg = ForestEmerald,
             wavePrimary = ForestEmerald,
             waveSecondary = EditorialAmber,
