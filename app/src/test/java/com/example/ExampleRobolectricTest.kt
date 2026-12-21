@@ -294,70 +294,141 @@ class ExampleRobolectricTest {
     }
 
     @Test
-    fun `attock merchants load and attock exclusive bank offers hide when moved to another city`() {
+    fun `no fabricated attock outlets remain in merchants json`() {
         val context = ApplicationProvider.getApplicationContext<Context>()
         val assetDataSource = DealsAssetDataSource(context)
         val merchants = assetDataSource.loadMerchants()
 
-        val attockMerchants = merchants.filter { it.city.equals("Attock", ignoreCase = true) }
-        assertTrue("Expected Attock merchants in merchants.json", attockMerchants.size >= 5)
+        val fabricatedIds = setOf(
+            "cheezious_fawara_atk",
+            "kfc_kamra_atk",
+            "gloria_teenmela_atk",
+            "alfatah_kamra_atk",
+            "pso_fawara_atk",
+            "shell_kamra_atk",
+            "chughtai_dhq_atk"
+        )
+        assertTrue(
+            "Expected fabricated Attock outlet IDs to be removed",
+            merchants.none { it.id in fabricatedIds }
+        )
+        assertTrue(
+            "Expected no fabricated Gloria Jean's or Cheezious outlets in Attock",
+            merchants.none {
+                it.city.equals("Attock", ignoreCase = true) &&
+                    (it.brandId.equals("gloria_jeans", ignoreCase = true) ||
+                        it.brandId.equals("cheezious", ignoreCase = true))
+            }
+        )
+        assertTrue(
+            "Expected all bundled Attock entries to be absent until verified",
+            merchants.none { it.city.equals("Attock", ignoreCase = true) }
+        )
+    }
 
-        val deals = listOf(
-            com.example.domain.model.BankDeal(
-                id = "cheezious_hbl_attock",
-                merchantId = "cheezious",
-                merchantName = "Cheezious",
-                category = "Dining",
-                bank = "HBL",
-                countryCode = "PK",
-                currencyCode = "PKR",
-                eligibleNetworks = listOf("Visa"),
-                eligibleTypes = listOf("Credit"),
-                eligibleTiers = listOf("Gold"),
-                discountPercent = 20,
-                maxCapAmount = 1000,
-                minSpendAmount = 500,
-                validDays = listOf("FRI"),
-                orderTypes = listOf("Dine-In"),
-                cities = listOf("Attock"),
-                notes = "Attock-only test fixture"
-            )
+    @Test
+    fun `attock offers tab never goes empty and falls back to nationwide online and nearest islamabad deals`() {
+        val nationwideDeal = com.example.domain.model.BankDeal(
+            id = "daraz_hbl_all",
+            merchantId = "daraz",
+            merchantName = "Daraz",
+            category = "Online",
+            bank = "HBL",
+            countryCode = "PK",
+            currencyCode = "PKR",
+            eligibleNetworks = listOf("Visa"),
+            eligibleTypes = listOf("Credit"),
+            eligibleTiers = listOf("Gold"),
+            discountPercent = 15,
+            maxCapAmount = 1000,
+            minSpendAmount = 1000,
+            validDays = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
+            orderTypes = listOf("Online"),
+            cities = listOf("All"),
+            notes = "Nationwide online deal"
+        )
+        val islamabadMajorDeal = com.example.domain.model.BankDeal(
+            id = "cheezious_isb_lhr",
+            merchantId = "cheezious",
+            merchantName = "Cheezious",
+            category = "Dining",
+            bank = "Meezan Bank",
+            countryCode = "PK",
+            currencyCode = "PKR",
+            eligibleNetworks = listOf("Mastercard"),
+            eligibleTypes = listOf("Debit"),
+            eligibleTiers = listOf("Platinum"),
+            discountPercent = 25,
+            maxCapAmount = 1200,
+            minSpendAmount = 500,
+            validDays = listOf("MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"),
+            orderTypes = listOf("Dine-In"),
+            cities = listOf("Islamabad", "Lahore"),
+            notes = "Major city deal"
+        )
+        val karachiOnlyDeal = com.example.domain.model.BankDeal(
+            id = "kolachi_khi_only",
+            merchantId = "kolachi",
+            merchantName = "Kolachi",
+            category = "Dining",
+            bank = "UBL",
+            countryCode = "PK",
+            currencyCode = "PKR",
+            eligibleNetworks = listOf("Visa"),
+            eligibleTypes = listOf("Credit"),
+            eligibleTiers = listOf("Signature"),
+            discountPercent = 20,
+            maxCapAmount = 1500,
+            minSpendAmount = 1000,
+            validDays = listOf("FRI"),
+            orderTypes = listOf("Dine-In"),
+            cities = listOf("Karachi"),
+            notes = "Karachi only"
         )
 
-        val hblCard = listOf(
-            WalletCard(
-                id = 10,
-                bank = "HBL",
-                network = CardNetwork.VISA.displayName,
-                type = CardType.CREDIT.displayName,
-                tier = CardTier.GOLD.displayName,
-                isEnabled = true
-            )
+        // Case A: Nationwide/online deal + major-city deals in Attock -> never empty, surfaces nationwide/online with badge
+        val attockWithNationwide = com.example.ui.BachatViewModel.filterDealsWithFallback(
+            deals = listOf(islamabadMajorDeal, karachiOnlyDeal, nationwideDeal),
+            filters = com.example.ui.ExplorerFilters(),
+            activeWalletCards = emptyList(),
+            effectiveCity = "Attock",
+            activeCountry = com.example.domain.model.AppCountry.PAKISTAN
+        )
+        assertEquals(1, attockWithNationwide.size)
+        assertEquals("daraz_hbl_all", attockWithNationwide.first().id)
+        assertEquals(
+            "Nationwide · Online",
+            CardRecommenderEngine.offerScopeBadge(attockWithNationwide.first(), "Attock")
         )
 
-        val attockCheezious = CardRecommenderEngine.recommend(
-            merchantBrandId = "cheezious",
-            ownedCards = hblCard,
-            allDeals = deals,
-            billAmountPkr = 3000,
-            dayOfWeek = DayOfWeek.FRIDAY,
-            orderType = OrderType.DINE_IN,
-            city = "Attock",
-            countryCode = "PK"
+        // Case B: Only major-city deals exist (no nationwide/All deal) -> falls back to PK major-city deals, Islamabad first
+        val attockMajorFallback = com.example.ui.BachatViewModel.filterDealsWithFallback(
+            deals = listOf(karachiOnlyDeal, islamabadMajorDeal),
+            filters = com.example.ui.ExplorerFilters(),
+            activeWalletCards = emptyList(),
+            effectiveCity = "Attock",
+            activeCountry = com.example.domain.model.AppCountry.PAKISTAN
         )
-        assertEquals("cheezious_hbl_attock", attockCheezious.bestWalletMatch?.deal?.id)
+        assertEquals(2, attockMajorFallback.size)
+        assertEquals("cheezious_isb_lhr", attockMajorFallback.first().id)
+        assertEquals(
+            "Nearest: Islamabad",
+            CardRecommenderEngine.offerScopeBadge(islamabadMajorDeal, "Attock")
+        )
+        assertEquals(
+            "Nearest: Karachi",
+            CardRecommenderEngine.offerScopeBadge(karachiOnlyDeal, "Attock")
+        )
 
-        val attockOnlyDealsInAttock = deals.filter {
-            it.cities.any { c -> c.equals("Attock", true) } &&
-                CardRecommenderEngine.isDealValidInCity(it, "Attock")
-        }
-        assertEquals(1, attockOnlyDealsInAttock.size)
-
-        val attockOnlyDealsInLahore = deals.filter {
-            it.cities.any { c -> c.equals("Attock", true) } &&
-                CardRecommenderEngine.isDealValidInCity(it, "Lahore")
-        }
-        assertTrue("Expected Attock-exclusive offers to disappear when moved to Lahore", attockOnlyDealsInLahore.isEmpty())
+        // Case C: Explicit city chip filter stays strict when user manually picks a city
+        val explicitCityOnly = com.example.ui.BachatViewModel.filterDealsWithFallback(
+            deals = listOf(islamabadMajorDeal, karachiOnlyDeal),
+            filters = com.example.ui.ExplorerFilters(selectedCity = "Attock"),
+            activeWalletCards = emptyList(),
+            effectiveCity = "Attock",
+            activeCountry = com.example.domain.model.AppCountry.PAKISTAN
+        )
+        assertTrue(explicitCityOnly.isEmpty())
     }
 
     @Test
@@ -659,5 +730,86 @@ class ExampleRobolectricTest {
                 brandSplashFinished = true
             )
         )
+    }
+
+    @Test
+    fun `upgrade cleanup purges stale cache sync markers and orphaned attock merchant id`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = UserPreferencesRepository(context)
+        val dataSource = DealsAssetDataSource(context)
+
+        // Seed stale state simulating an older installed version with cached dummy deals and removed fake merchant ID
+        val staleDeal = com.example.domain.model.BankDeal(
+            id = "legacy_cached_dummy",
+            merchantId = "kfc",
+            merchantName = "KFC",
+            category = "Dining",
+            bank = "HBL",
+            countryCode = "PK",
+            currencyCode = "PKR",
+            eligibleNetworks = listOf("Visa"),
+            eligibleTypes = listOf("Credit"),
+            eligibleTiers = listOf("Gold"),
+            discountPercent = 20,
+            maxCapAmount = 1000,
+            minSpendAmount = 500,
+            validDays = listOf("FRI"),
+            orderTypes = listOf("Dine-In"),
+            cities = listOf("All"),
+            notes = "Stale cached deal"
+        )
+        assertTrue(dataSource.saveSyncedDeals("PK", listOf(staleDeal)))
+        prefs.updateCountryVersion("PK", 7)
+        prefs.updateDealsSyncMetadata("Old sync", timestampMillis = 123_456L, verifiedDate = "2026-01-01")
+        prefs.setLastDetectedMerchantId("cheezious_fawara_atk")
+        prefs.setSimulatedGpsPromptCountry("AE")
+
+        val validIds = dataSource.loadMerchants().map { it.id }.toSet()
+
+        // First launch on updated versionCode / epoch triggers full cleanup
+        val cleaned = prefs.performUpgradeCleanupIfNeeded(
+            currentVersionCode = 99,
+            validMerchantIds = validIds,
+            dataEpoch = com.example.data.local.UserSettings.CURRENT_DATA_EPOCH,
+            clearDealsCache = { dataSource.clearSyncedDealsCache() }
+        )
+        assertTrue("Expected upgrade cleanup to run when versionCode changes", cleaned)
+        assertTrue("Expected cached stale deals to be purged", dataSource.loadDeals(forceReload = true).isEmpty())
+
+        val afterClean = prefs.getSettingsSnapshot()
+        assertEquals(0, afterClean.versionForCountry("PK"))
+        assertEquals(0L, afterClean.lastDealsSyncMillis)
+        assertEquals("", afterClean.lastDealsVerifiedDate)
+        assertEquals("No live offers synced yet", afterClean.lastDealsSyncStatus)
+        assertEquals("", afterClean.lastDetectedMerchantId)
+        assertEquals(null, afterClean.simulatedGpsPromptCountryCode)
+
+        // Second launch with same versionCode and epoch preserves newly synced live data
+        assertTrue(dataSource.saveSyncedDeals("PK", listOf(staleDeal)))
+        prefs.updateCountryVersion("PK", 10)
+        prefs.setLastDetectedMerchantId("gloria_teenmela_atk") // orphan even without version bump
+
+        val cleanedAgain = prefs.performUpgradeCleanupIfNeeded(
+            currentVersionCode = 99,
+            validMerchantIds = validIds,
+            dataEpoch = com.example.data.local.UserSettings.CURRENT_DATA_EPOCH,
+            clearDealsCache = { dataSource.clearSyncedDealsCache() }
+        )
+        assertFalse("Expected normal same-version launch to skip full wipe", cleanedAgain)
+        assertEquals(10, prefs.getSettingsSnapshot().versionForCountry("PK"))
+        assertEquals(1, dataSource.loadDeals(forceReload = true).size)
+        assertEquals("", prefs.getSettingsSnapshot().lastDetectedMerchantId)
+
+        // Clean up test cache file
+        assertEquals(1, dataSource.clearSyncedDealsCache())
+    }
+
+    @Test
+    fun `cdn base url enforces https only`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = UserPreferencesRepository(context)
+        assertFalse(prefs.setCdnBaseUrl("http://insecure.example.com/"))
+        assertTrue(prefs.setCdnBaseUrl("https://rohaantalhaa.github.io/BachatCard"))
+        assertEquals("https://rohaantalhaa.github.io/BachatCard/", prefs.getSettingsSnapshot().cdnBaseUrl)
     }
 }

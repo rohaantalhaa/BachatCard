@@ -42,6 +42,10 @@ class BachatRepository(
         assetDataSource.loadDeals(forceReload = forceReload)
     }
 
+    suspend fun clearSyncedDealsCache(): Int = withContext(Dispatchers.IO) {
+        assetDataSource.clearSyncedDealsCache()
+    }
+
     suspend fun getWalletCardsOnce(): List<WalletCard> = withContext(Dispatchers.IO) {
         dao.getAllWalletCardsOnce().map { it.toDomain() }
     }

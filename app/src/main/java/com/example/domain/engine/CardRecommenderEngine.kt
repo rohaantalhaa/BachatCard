@@ -340,8 +340,47 @@ object CardRecommenderEngine {
         if (normalizedCity.isEmpty() || normalizedCity.equals("All", ignoreCase = true)) return true
         if (deal.cities.isEmpty()) return true
         return deal.cities.any {
-            it.equals("All", ignoreCase = true) || it.equals(normalizedCity, ignoreCase = true)
+            it.equals("All", ignoreCase = true) ||
+                it.equals("Online", ignoreCase = true) ||
+                it.equals("Nationwide", ignoreCase = true) ||
+                it.equals(normalizedCity, ignoreCase = true)
         }
+    }
+
+    fun isNationwideOrOnlineDeal(deal: BankDeal): Boolean {
+        if (deal.countryCode.equals("GLOBAL", ignoreCase = true)) return true
+        if (deal.category.equals("Online", ignoreCase = true)) return true
+        if (deal.cities.isEmpty()) return true
+        return deal.cities.any {
+            it.equals("All", ignoreCase = true) ||
+                it.equals("Online", ignoreCase = true) ||
+                it.equals("Nationwide", ignoreCase = true)
+        }
+    }
+
+    private val POTOHAR_ISLAMABAD_BELT = setOf(
+        "attock", "kamra", "taxila", "wah cantt", "haripur",
+        "fateh jang", "pindigheb", "hazro", "rawalpindi", "chakwal", "jhelum", "abbottabad"
+    )
+
+    /**
+     * Returns a concise scope label when a deal is not explicitly listed for [effectiveCity],
+     * or null when the deal explicitly targets [effectiveCity].
+     */
+    fun offerScopeBadge(deal: BankDeal, effectiveCity: String): String? {
+        val normalizedCity = effectiveCity.trim()
+        if (normalizedCity.isEmpty() || normalizedCity.equals("All", ignoreCase = true)) return null
+        if (deal.cities.any { it.equals(normalizedCity, ignoreCase = true) }) return null
+        if (isNationwideOrOnlineDeal(deal)) return "Nationwide · Online"
+        val lowerCity = normalizedCity.lowercase()
+        val preferredCity = if (lowerCity in POTOHAR_ISLAMABAD_BELT) {
+            deal.cities.firstOrNull { it.equals("Islamabad", ignoreCase = true) }
+                ?: deal.cities.firstOrNull { it.equals("Rawalpindi", ignoreCase = true) }
+                ?: deal.cities.firstOrNull { it.isNotBlank() }
+        } else {
+            deal.cities.firstOrNull { it.isNotBlank() }
+        }
+        return preferredCity?.trim()?.takeIf { it.isNotEmpty() }?.let { "Nearest: $it" }
     }
 
     fun isCardEligibleForDeal(card: WalletCard, deal: BankDeal): Boolean {

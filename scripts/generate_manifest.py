@@ -25,13 +25,22 @@ def sha256_hex(raw_bytes: bytes) -> str:
     return hashlib.sha256(raw_bytes).hexdigest().lower()
 
 
-def sync_assets_to_cdn(assets_dir: Path, cdn_dir: Path) -> List[Path]:
+def sync_assets_to_cdn(assets_dir: Path, cdn_dir: Path, force_overwrite: bool = False) -> List[Path]:
     cdn_dir.mkdir(parents=True, exist_ok=True)
     copied: List[Path] = []
     for src in sorted(assets_dir.glob("deals_*.json")):
         if not SHARD_PATTERN.match(src.name):
             continue
         dst = cdn_dir / src.name
+        if not force_overwrite and dst.exists():
+            try:
+                src_data = json.loads(src.read_text(encoding="utf-8"))
+                dst_data = json.loads(dst.read_text(encoding="utf-8"))
+                if isinstance(src_data, list) and len(src_data) == 0 and isinstance(dst_data, list) and len(dst_data) > 0:
+                    print(f"Skipping {src.name}: refusing to overwrite {len(dst_data)} live CDN deals with empty asset")
+                    continue
+            except (OSError, json.JSONDecodeError):
+                pass
         shutil.copy2(src, dst)
         copied.append(dst)
     return copied

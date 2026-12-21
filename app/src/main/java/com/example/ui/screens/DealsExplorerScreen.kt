@@ -403,7 +403,10 @@ fun DealsExplorerScreen(
                         tint = MaterialTheme.colorScheme.primary,
                         modifier = Modifier.size(32.dp)
                     )
-                    Text("No matching deals", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = if (uiState.allDeals.isEmpty()) "No verified live offers synced yet" else "No matching deals",
+                        style = MaterialTheme.typography.titleSmall
+                    )
                     TextButton(onClick = {
                         selectedDay = null
                         onUpdateFilters { ExplorerFilters(showAllCities = true) }
@@ -413,9 +416,15 @@ fun DealsExplorerScreen(
                 }
             }
         } else {
+            val scopeCity = if (activeCountry == AppCountry.PAKISTAN && !filters.showAllCities) {
+                filters.selectedCity ?: uiState.effectiveCity
+            } else {
+                ""
+            }
             itemsIndexed(dayFilteredDeals, key = { _, deal -> deal.id }) { idx, deal ->
                 EditorialOfferRow(
                     deal = deal,
+                    effectiveCity = scopeCity,
                     onClick = { selectedDealForDetail = deal }
                 )
                 if (idx < dayFilteredDeals.lastIndex) {
@@ -708,6 +717,7 @@ private fun MatchedWalletSpotlightItem(
 @Composable
 private fun EditorialOfferRow(
     deal: BankDeal,
+    effectiveCity: String,
     onClick: () -> Unit
 ) {
     val isCashback = deal.category.equals("Fuel", ignoreCase = true) ||
@@ -757,6 +767,9 @@ private fun EditorialOfferRow(
             )
             val subtitleMeta = buildString {
                 append("${deal.bank} • ${deal.category}")
+                CardRecommenderEngine.offerScopeBadge(deal, effectiveCity)?.let { badge ->
+                    append(" • $badge")
+                }
                 if (deal.endsInDays != null && deal.endsInDays in 0..7) {
                     append(" • Ends ${deal.endsInDays}d")
                 } else if (!deal.validUntil.isNullOrBlank()) {

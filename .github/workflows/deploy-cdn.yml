@@ -6,7 +6,6 @@ on:
       - main
     paths:
       - "cdn/**"
-      - "app/src/main/assets/deals_*.json"
       - "scripts/generate_manifest.py"
       - ".github/workflows/deploy-cdn.yml"
   workflow_dispatch:
@@ -35,8 +34,8 @@ jobs:
         with:
           python-version: "3.11"
 
-      - name: Sync deals_*.json and generate manifest.json
-        run: python3 scripts/generate_manifest.py --sync-from-assets
+      - name: Validate cdn/data shards and regenerate manifest.json
+        run: python3 scripts/generate_manifest.py
 
       - name: Configure GitHub Pages
         uses: actions/configure-pages@v5

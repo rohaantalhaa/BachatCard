@@ -15,7 +15,8 @@ data class MerchantLocation(
     val longitude: Double,
     val radiusMeters: Float,
     val address: String,
-    val isMallAnchor: Boolean = false
+    val isMallAnchor: Boolean = false,
+    val isVerifiedOutlet: Boolean = true
 )
 
 @JsonClass(generateAdapter = true)

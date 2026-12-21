@@ -85,6 +85,8 @@ data class UserSettings(
         }
 
     companion object {
+        const val CURRENT_DATA_EPOCH: Int = 2
+
         fun defaultBundledVersions(): Map<String, Int> = emptyMap()
     }
 }
@@ -126,6 +128,8 @@ class UserPreferencesRepository(private val context: Context) {
         val LAST_DEALS_SYNC_STATUS = stringPreferencesKey("last_deals_sync_status")
         val LAST_DEALS_VERIFIED_DATE = stringPreferencesKey("last_deals_verified_date")
         val CDN_BASE_URL = stringPreferencesKey("cdn_base_url")
+        val LAST_INSTALLED_VERSION_CODE = intPreferencesKey("last_installed_version_code")
+        val LAST_CLEANED_DATA_EPOCH = intPreferencesKey("last_cleaned_data_epoch")
     }
 
     val settingsFlow: Flow<UserSettings> = context.bachatDataStore.data.map { prefs ->
@@ -171,7 +175,9 @@ class UserPreferencesRepository(private val context: Context) {
             lastDealsSyncMillis = prefs[Keys.LAST_DEALS_SYNC_MILLIS] ?: 0L,
             lastDealsSyncStatus = prefs[Keys.LAST_DEALS_SYNC_STATUS] ?: "No live offers synced yet",
             lastDealsVerifiedDate = prefs[Keys.LAST_DEALS_VERIFIED_DATE] ?: "",
-            cdnBaseUrl = prefs[Keys.CDN_BASE_URL]?.takeIf { it.isNotBlank() } ?: BuildConfig.DEALS_CDN_BASE_URL
+            cdnBaseUrl = prefs[Keys.CDN_BASE_URL]
+                ?.takeIf { it.isNotBlank() && it.startsWith("https://", ignoreCase = true) }
+                ?: BuildConfig.DEALS_CDN_BASE_URL
         )
     }
 
@@ -404,11 +410,59 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun setCdnBaseUrl(url: String) {
-        val cleaned = url.trim().let { if (it.endsWith("/")) it else "$it/" }
-        if (cleaned.startsWith("https://") || cleaned.startsWith("http://")) {
-            context.bachatDataStore.edit { it[Keys.CDN_BASE_URL] = cleaned }
+    /**
+     * Automatically purges stale cached deals, outdated sync version markers, and orphaned
+     * merchant references whenever the app is updated (`versionCode` changed) or moves to
+     * a newer data cleanup epoch. Also removes any orphaned `lastDetectedMerchantId` on every launch.
+     *
+     * @return true if a full upgrade/epoch cleanup was executed.
+     */
+    suspend fun performUpgradeCleanupIfNeeded(
+        currentVersionCode: Int = BuildConfig.VERSION_CODE,
+        validMerchantIds: Set<String> = emptySet(),
+        dataEpoch: Int = UserSettings.CURRENT_DATA_EPOCH,
+        clearDealsCache: suspend () -> Unit = {}
+    ): Boolean {
+        val prefs = context.bachatDataStore.data.first()
+        val lastVersion = prefs[Keys.LAST_INSTALLED_VERSION_CODE] ?: 0
+        val lastEpoch = prefs[Keys.LAST_CLEANED_DATA_EPOCH] ?: 0
+        val needsFullCleanup = lastVersion != currentVersionCode || lastEpoch < dataEpoch
+
+        if (needsFullCleanup) {
+            clearDealsCache()
         }
+
+        context.bachatDataStore.edit { editable ->
+            val savedMerchantId = editable[Keys.LAST_DETECTED_MERCHANT_ID].orEmpty()
+            if (savedMerchantId.isNotBlank() && validMerchantIds.isNotEmpty() && savedMerchantId !in validMerchantIds) {
+                editable.remove(Keys.LAST_DETECTED_MERCHANT_ID)
+            }
+            if (needsFullCleanup) {
+                editable.remove(Keys.SYNCED_COUNTRY_VERSIONS)
+                editable.remove(Keys.LAST_DEALS_SYNC_MILLIS)
+                editable.remove(Keys.LAST_DEALS_VERIFIED_DATE)
+                editable[Keys.LAST_DEALS_SYNC_STATUS] = "No live offers synced yet"
+                editable.remove(Keys.SIMULATED_GPS_PROMPT_COUNTRY)
+                editable.remove(Keys.LAST_GEOFENCE_SYNC_MILLIS)
+                editable.remove(Keys.REGISTERED_GEOFENCE_COUNT)
+                val existingCdn = editable[Keys.CDN_BASE_URL].orEmpty()
+                if (existingCdn.isBlank() || !existingCdn.startsWith("https://", ignoreCase = true)) {
+                    editable.remove(Keys.CDN_BASE_URL)
+                }
+                editable[Keys.LAST_INSTALLED_VERSION_CODE] = currentVersionCode
+                editable[Keys.LAST_CLEANED_DATA_EPOCH] = dataEpoch
+            }
+        }
+        return needsFullCleanup
+    }
+
+    suspend fun setCdnBaseUrl(url: String): Boolean {
+        val cleaned = url.trim().let { if (it.endsWith("/")) it else "$it/" }
+        if (!cleaned.startsWith("https://", ignoreCase = true)) {
+            return false
+        }
+        context.bachatDataStore.edit { it[Keys.CDN_BASE_URL] = cleaned }
+        return true
     }
 
     private fun parseFxRates(serialized: String?): Map<String, Double> {

@@ -117,4 +117,15 @@ class DealsAssetDataSource(private val context: Context) {
     fun invalidateDealsCache() {
         cachedDeals = null
     }
+
+    fun clearSyncedDealsCache(): Int = synchronized(this) {
+        var deleted = 0
+        cacheDir.listFiles()?.forEach { file ->
+            if (file.isFile && file.delete()) {
+                deleted++
+            }
+        }
+        cachedDeals = null
+        deleted
+    }
 }

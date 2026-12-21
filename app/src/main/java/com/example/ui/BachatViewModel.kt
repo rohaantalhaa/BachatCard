@@ -4,6 +4,7 @@ import android.content.Context
 import androidx.lifecycle.ViewModel
 import androidx.lifecycle.ViewModelProvider
 import androidx.lifecycle.viewModelScope
+import com.example.BuildConfig
 import com.example.data.local.AppThemeMode
 import com.example.data.local.UserSettings
 import com.example.data.repository.BachatRepository
@@ -210,7 +211,10 @@ class BachatViewModel(
 
         val recommendationCityScope = if (activeCountry == AppCountry.PAKISTAN) effectiveCity else "All"
         val radarCityDeals = if (activeCountry == AppCountry.PAKISTAN) {
-            countryDeals.filter { CardRecommenderEngine.isDealValidInCity(it, effectiveCity) }
+            val exactCityDeals = countryDeals.filter { CardRecommenderEngine.isDealValidInCity(it, effectiveCity) }
+            exactCityDeals
+                .ifEmpty { countryDeals.filter { CardRecommenderEngine.isNationwideOrOnlineDeal(it) } }
+                .ifEmpty { countryDeals }
         } else {
             countryDeals
         }
@@ -220,10 +224,9 @@ class BachatViewModel(
             countryDeals
         }
 
-        val coordsBelongToActiveCountry = controls.userCoordinates != null &&
-            controls.userCoordinatesCountryCode.equals(activeCountry.code, ignoreCase = true)
-        val coords = if (coordsBelongToActiveCountry) {
-            controls.userCoordinates!!
+        val savedCoords = controls.userCoordinates
+        val coords = if (savedCoords != null && controls.userCoordinatesCountryCode.equals(activeCountry.code, ignoreCase = true)) {
+            savedCoords
         } else {
             GeoUtils.cityFallbackCoordinates(effectiveCity)
         }
@@ -256,8 +259,8 @@ class BachatViewModel(
         val activePair = explicitChoice ?: savedChoiceIfNearby ?: sortedWithDist.firstOrNull()
         val activeMerchant = activePair?.first
         val activeDistLabel = activePair?.let { (m, d) ->
-            // Blank when >100km so NearMeScreen's spotMetaLine ("Category • City") does not duplicate city or show bogus distance
-            GeoUtils.formatDistance(d, fallbackCity = "")
+            // Only display numeric distance for verified outlet coordinates; blank when >100km or unverified
+            if (m.isVerifiedOutlet) GeoUtils.formatDistance(d, fallbackCity = "") else ""
         } ?: ""
 
         val billInput = controls.billAmountText.toIntOrNull()?.coerceAtLeast(0) ?: 0
@@ -303,7 +306,11 @@ class BachatViewModel(
 
             NearbyMerchantPreview(
                 merchant = merchant,
-                distanceLabel = GeoUtils.formatDistance(dist, fallbackCity = merchant.city),
+                distanceLabel = if (merchant.isVerifiedOutlet) {
+                    GeoUtils.formatDistance(dist, fallbackCity = merchant.city)
+                } else {
+                    merchant.city
+                },
                 bestWalletDiscountPercent = bestDealForMerchant?.discountPercent ?: 0,
                 bestWalletCardTitle = matchingCard?.shortTitle,
                 bestMarketDiscountPercent = bestMarketDeal?.discountPercent ?: 0
@@ -445,14 +452,23 @@ class BachatViewModel(
 
     init {
         viewModelScope.launch {
+            val merchants = repository.getMerchants()
+            val cleanedOnUpgrade = repository.preferences.performUpgradeCleanupIfNeeded(
+                currentVersionCode = BuildConfig.VERSION_CODE,
+                validMerchantIds = merchants.map { it.id }.toSet(),
+                clearDealsCache = { repository.clearSyncedDealsCache() }
+            )
+            if (cleanedOnUpgrade) {
+                repository.clearAllCooldowns()
+            }
             repository.ensureStarterWalletSeeded()
             repository.resetDueCardCycles()
             BachatVerdictWidget.refreshAll(appContext)
-            merchantsFlow.value = repository.getMerchants()
-            dealsFlow.value = repository.getDeals()
+            merchantsFlow.value = merchants
+            dealsFlow.value = repository.getDeals(forceReload = cleanedOnUpgrade)
             refreshPermissionsAndCoordinates()
             launch {
-                val outcome = dealsSyncManager?.syncRelevantCountries(force = false)
+                val outcome = dealsSyncManager?.syncRelevantCountries(force = cleanedOnUpgrade)
                 if (outcome is DealsSyncOutcome.Updated) {
                     dealsFlow.value = repository.getDeals(forceReload = true)
                     BachatVerdictWidget.refreshAll(appContext)
@@ -590,7 +606,7 @@ class BachatViewModel(
         val accepted = handleResolvedCityWithCountryGuard(lat, lon, resolved, explicitRequest)
         if (!accepted) return
 
-        val cityChanged = !resolved?.city.isNullOrBlank() && !resolved?.city.equals(prevCity, ignoreCase = true)
+        val cityChanged = resolved != null && resolved.city.isNotBlank() && !resolved.city.equals(prevCity, ignoreCase = true)
         val movedFar = lastSyncedCoords?.let { (pLat, pLon) ->
             GeoUtils.distanceMeters(pLat, pLon, lat, lon) >= 1_000.0
         } ?: true
@@ -725,8 +741,8 @@ class BachatViewModel(
 
     fun updateCdnBaseUrl(url: String) {
         viewModelScope.launch {
-            repository.preferences.setCdnBaseUrl(url)
-            _events.emit("CDN endpoint updated")
+            val saved = repository.preferences.setCdnBaseUrl(url)
+            _events.emit(if (saved) "CDN endpoint updated" else "Enter a valid https:// CDN URL")
         }
     }
 
@@ -1303,58 +1319,96 @@ class BachatViewModel(
         BachatVerdictWidget.refreshAll(appContext)
     }
 
-    companion object {
-        const val LOG_DEBOUNCE_MILLIS = 3_000L
-        private val GLOBAL_ONLINE_DEAL_BRANDS = setOf("netflix", "spotify", "apple", "amazon", "aliexpress")
-    }
-
-    private fun filterDeals(
+    internal fun filterDeals(
         deals: List<BankDeal>,
         filters: ExplorerFilters,
         activeWalletCards: List<WalletCard>,
         effectiveCity: String,
         activeCountry: AppCountry,
         billAmountPkr: Int = 3000
-    ): List<BankDeal> {
-        val effectiveBill = billAmountPkr.takeIf { it > 0 } ?: 3000
-        val query = filters.searchQuery.trim().lowercase()
-        val cityFilter = filters.selectedCity ?: if (activeCountry == AppCountry.PAKISTAN && !filters.showAllCities) {
-            effectiveCity
-        } else {
-            "All"
+    ): List<BankDeal> = filterDealsWithFallback(
+        deals = deals,
+        filters = filters,
+        activeWalletCards = activeWalletCards,
+        effectiveCity = effectiveCity,
+        activeCountry = activeCountry,
+        billAmountPkr = billAmountPkr
+    )
+
+    companion object {
+        const val LOG_DEBOUNCE_MILLIS = 3_000L
+        private val GLOBAL_ONLINE_DEAL_BRANDS = setOf("netflix", "spotify", "apple", "amazon", "aliexpress")
+
+        internal fun filterDealsWithFallback(
+            deals: List<BankDeal>,
+            filters: ExplorerFilters,
+            activeWalletCards: List<WalletCard>,
+            effectiveCity: String,
+            activeCountry: AppCountry,
+            billAmountPkr: Int = 3000
+        ): List<BankDeal> {
+            val effectiveBill = billAmountPkr.takeIf { it > 0 } ?: 3000
+            val query = filters.searchQuery.trim().lowercase()
+            val cityFilter = filters.selectedCity ?: if (activeCountry == AppCountry.PAKISTAN && !filters.showAllCities) {
+                effectiveCity
+            } else {
+                "All"
+            }
+
+            val nonCityFiltered = deals.filter { deal ->
+                val matchesWallet = !filters.onlyMyWallet ||
+                    activeWalletCards.any { CardRecommenderEngine.isCardEligibleForDeal(it, deal) }
+
+                val matchesQuery = query.isEmpty() ||
+                    deal.merchantName.lowercase().contains(query) ||
+                    deal.bank.lowercase().contains(query) ||
+                    deal.category.lowercase().contains(query) ||
+                    deal.notes.lowercase().contains(query)
+
+                val matchesBank = filters.selectedBank == null ||
+                    deal.bank.equals(filters.selectedBank, ignoreCase = true)
+
+                val matchesCategory = filters.selectedCategory == null ||
+                    deal.category.equals(filters.selectedCategory, ignoreCase = true)
+
+                val matchesTier = filters.selectedTier == null ||
+                    deal.eligibleTiers.isEmpty() ||
+                    deal.eligibleTiers.any { it.equals(filters.selectedTier, ignoreCase = true) }
+
+                matchesWallet && matchesQuery && matchesBank && matchesCategory && matchesTier
+            }
+
+            val candidates = if (cityFilter.equals("All", ignoreCase = true)) {
+                nonCityFiltered
+            } else {
+                val exactMatches = nonCityFiltered.filter {
+                    CardRecommenderEngine.isDealValidInCity(it, cityFilter)
+                }
+                if (exactMatches.isNotEmpty() || filters.selectedCity != null) {
+                    exactMatches
+                } else {
+                    // Smaller PK city fallback: surface nationwide/online offers first,
+                    // then broader major-city PK deals instead of an empty Offers tab.
+                    nonCityFiltered
+                        .filter { CardRecommenderEngine.isNationwideOrOnlineDeal(it) }
+                        .ifEmpty { nonCityFiltered }
+                }
+            }
+
+            return candidates.sortedWith(
+                compareByDescending<BankDeal> {
+                    !cityFilter.equals("All", ignoreCase = true) &&
+                        it.cities.any { c -> c.equals(cityFilter, ignoreCase = true) }
+                }.thenByDescending {
+                    CardRecommenderEngine.isNationwideOrOnlineDeal(it)
+                }.thenByDescending {
+                    !cityFilter.equals("All", ignoreCase = true) &&
+                        it.cities.any { c -> c.equals("Islamabad", ignoreCase = true) }
+                }.thenByDescending {
+                    CardRecommenderEngine.calculateExactSavingsAmount(effectiveBill, it)
+                }.thenByDescending { it.discountPercent }
+            )
         }
-
-        return deals.filter { deal ->
-            val matchesWallet = !filters.onlyMyWallet ||
-                activeWalletCards.any { CardRecommenderEngine.isCardEligibleForDeal(it, deal) }
-
-            val matchesQuery = query.isEmpty() ||
-                deal.merchantName.lowercase().contains(query) ||
-                deal.bank.lowercase().contains(query) ||
-                deal.category.lowercase().contains(query) ||
-                deal.notes.lowercase().contains(query)
-
-            val matchesBank = filters.selectedBank == null ||
-                deal.bank.equals(filters.selectedBank, ignoreCase = true)
-
-            val matchesCategory = filters.selectedCategory == null ||
-                deal.category.equals(filters.selectedCategory, ignoreCase = true)
-
-            val matchesCity = CardRecommenderEngine.isDealValidInCity(deal, cityFilter)
-
-            val matchesTier = filters.selectedTier == null ||
-                deal.eligibleTiers.isEmpty() ||
-                deal.eligibleTiers.any { it.equals(filters.selectedTier, ignoreCase = true) }
-
-            matchesWallet && matchesQuery && matchesBank && matchesCategory && matchesCity && matchesTier
-        }.sortedWith(
-            compareByDescending<BankDeal> {
-                !cityFilter.equals("All", ignoreCase = true) &&
-                    it.cities.any { c -> c.equals(cityFilter, ignoreCase = true) }
-            }.thenByDescending {
-                CardRecommenderEngine.calculateExactSavingsAmount(effectiveBill, it)
-            }.thenByDescending { it.discountPercent }
-        )
     }
 
     class Factory(
