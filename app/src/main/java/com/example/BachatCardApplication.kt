@@ -28,6 +28,10 @@ class AppContainer(context: Context) {
         assetDataSource = assetDataSource
     )
 
+    val liveFxRateManager: com.example.data.sync.LiveFxRateManager = com.example.data.sync.LiveFxRateManager(
+        preferences = preferences
+    )
+
     val geofenceManager: GeofenceManager = GeofenceManager(
         context = context,
         repository = repository
@@ -43,5 +47,8 @@ class BachatCardApplication : Application() {
         container = AppContainer(this)
         DealNotificationHelper.ensureChannel(this)
         DealsSyncWorker.schedulePeriodicSync(this)
+        com.example.data.sync.FxRateSyncWorker.scheduleDailySync(this)
+        com.example.geofence.RenewalReminderWorker.scheduleDaily(this)
+        com.example.geofence.WeekendDigestWorker.schedulePeriodic(this)
     }
 }

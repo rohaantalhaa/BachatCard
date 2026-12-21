@@ -23,6 +23,9 @@ data class WalletCardEntity(
     val feeWaiverTargetPkr: Int = 0,
     val currentYearSpendPkr: Int = 0,
     val renewalMonth: String = "",
+    val loungeVisitsUsed: Int = 0,
+    val loungeVisitsTotal: Int = 0,
+    val lastRenewalResetYear: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     fun toDomain(): WalletCard {
@@ -53,6 +56,9 @@ data class WalletCardEntity(
             feeWaiverTargetPkr = feeWaiverTargetPkr,
             currentYearSpendPkr = currentYearSpendPkr,
             renewalMonth = renewalMonth,
+            loungeVisitsUsed = loungeVisitsUsed,
+            loungeVisitsTotal = loungeVisitsTotal,
+            lastRenewalResetYear = lastRenewalResetYear,
             createdAt = createdAt
         )
     }
@@ -82,6 +88,9 @@ data class WalletCardEntity(
                 feeWaiverTargetPkr = card.feeWaiverTargetPkr,
                 currentYearSpendPkr = card.currentYearSpendPkr,
                 renewalMonth = card.renewalMonth,
+                loungeVisitsUsed = card.loungeVisitsUsed,
+                loungeVisitsTotal = card.loungeVisitsTotal,
+                lastRenewalResetYear = card.lastRenewalResetYear,
                 createdAt = card.createdAt
             )
         }

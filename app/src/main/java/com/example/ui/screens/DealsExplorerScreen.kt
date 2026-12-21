@@ -1,8 +1,12 @@
 package com.example.ui.screens
 
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.expandVertically
+import androidx.compose.animation.fadeIn
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.shrinkVertically
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -10,28 +14,26 @@ import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
 import androidx.compose.foundation.layout.PaddingValues
 import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
 import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
-import androidx.compose.foundation.layout.width
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.AutoAwesome
-import androidx.compose.material.icons.filled.Check
+import androidx.compose.material.icons.automirrored.filled.ArrowForward
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.Search
 import androidx.compose.material.icons.filled.SearchOff
-import androidx.compose.material.icons.filled.Tune
+import androidx.compose.material.icons.outlined.Search
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -58,6 +60,7 @@ import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import com.example.domain.engine.CardRecommenderEngine
+import com.example.domain.model.AppCountry
 import com.example.domain.model.BankDeal
 import com.example.domain.model.CardTier
 import com.example.domain.model.MerchantCategory
@@ -67,14 +70,42 @@ import com.example.geofence.DealNotificationHelper
 import com.example.ui.BachatUiState
 import com.example.ui.ExplorerFilters
 import com.example.ui.NewOfferMatch
+import com.example.ui.components.MerchantBrandMark
+import com.example.ui.components.SapphireGradientButton
 import com.example.ui.components.SleekPill
+import com.example.ui.components.pressScaleClickable
+import com.example.ui.theme.EditorialSerifHeroStyle
 import com.example.ui.theme.LocalBachatColors
 import com.example.ui.theme.NumericBadgeStyle
 import com.example.ui.theme.NumericHeroStyle
 import java.time.DayOfWeek
 import java.time.LocalDate
 
-private val cityFilterOptions = listOf("Lahore", "Karachi", "Islamabad", "Rawalpindi", "Multan", "Faisalabad", "Dubai", "London", "Riyadh")
+private val cityFilterOptions = listOf(
+    "Attock",
+    "Wah Cantt",
+    "Islamabad",
+    "Rawalpindi",
+    "Lahore",
+    "Karachi",
+    "Peshawar",
+    "Multan",
+    "Faisalabad",
+    "Dubai",
+    "London",
+    "Riyadh"
+)
+
+private fun compactCapLabel(amount: Int): String {
+    if (amount <= 0) return "No cap"
+    return if (amount >= 1000) {
+        val k = amount / 1000.0
+        val clean = if (k % 1.0 == 0.0) "${k.toInt()}k" else String.format("%.1fk", k)
+        "Cap $clean"
+    } else {
+        "Cap $amount"
+    }
+}
 
 @OptIn(ExperimentalMaterial3Api::class)
 @Composable
@@ -89,6 +120,8 @@ fun DealsExplorerScreen(
     val filters = uiState.explorerFilters
     val activeWalletCards = uiState.walletCards.filter { it.isEnabled }
     val activeCountry = uiState.settings.activeCountry
+
+    var showSearchAndFilters by remember { mutableStateOf(false) }
     var showFilterSheet by remember { mutableStateOf(false) }
     var selectedDealForDetail by remember { mutableStateOf<BankDeal?>(null) }
     var selectedDay by remember { mutableStateOf<DayOfWeek?>(null) }
@@ -98,6 +131,9 @@ fun DealsExplorerScreen(
         filters.selectedCity,
         filters.selectedTier
     ).size
+
+    val today = remember { LocalDate.now().dayOfWeek }
+    val highlightedDay = selectedDay ?: today
 
     val dayFilteredDeals = remember(uiState.filteredDeals, selectedDay) {
         val day = selectedDay ?: return@remember uiState.filteredDeals
@@ -109,324 +145,305 @@ fun DealsExplorerScreen(
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(9.dp)
+        contentPadding = PaddingValues(start = 22.dp, end = 22.dp, top = 8.dp, bottom = 28.dp)
     ) {
-        // Sub-header + Filter Pill
+        // 1. Minimal Header: Serif "Today’s Offers" left + Crisp Search icon right
         item {
             Row(
-                modifier = Modifier.fillMaxWidth(),
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .padding(bottom = 14.dp),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 Text(
-                    text = "${activeCountry.flagEmoji} ${activeCountry.displayName} • ${dayFilteredDeals.size} offers",
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                    text = "Today’s Offers",
+                    style = EditorialSerifHeroStyle.copy(
+                        fontSize = 33.sp,
+                        lineHeight = 38.sp,
+                        fontWeight = FontWeight.Bold
+                    ),
+                    color = MaterialTheme.colorScheme.onBackground
                 )
 
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(28.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(
-                            if (activeFacetCount > 0) bachatColors.inkCapsuleBg
-                            else MaterialTheme.colorScheme.surface
-                        )
-                        .border(
-                            0.8.dp,
-                            if (activeFacetCount > 0) bachatColors.inkCapsuleBg else MaterialTheme.colorScheme.outline,
-                            RoundedCornerShape(999.dp)
-                        )
-                        .clickable { showFilterSheet = true }
-                        .padding(horizontal = 10.dp)
-                        .testTag("open_deals_filters_button"),
-                    contentAlignment = Alignment.Center
+                IconButton(
+                    onClick = { showSearchAndFilters = !showSearchAndFilters },
+                    modifier = Modifier.testTag("toggle_deals_search_button")
                 ) {
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(4.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.Tune,
-                            contentDescription = "Filter deals",
-                            tint = if (activeFacetCount > 0) bachatColors.inkCapsuleFg
-                            else MaterialTheme.colorScheme.onSurface,
-                            modifier = Modifier.size(13.dp)
-                        )
-                        Text(
-                            text = if (activeFacetCount > 0) "Filters ($activeFacetCount)" else "Filter",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                            color = if (activeFacetCount > 0) bachatColors.inkCapsuleFg
-                            else MaterialTheme.colorScheme.onSurface
-                        )
-                    }
+                    Icon(
+                        imageVector = if (showSearchAndFilters) Icons.Filled.Close else Icons.Outlined.Search,
+                        contentDescription = if (showSearchAndFilters) "Close search" else "Search and filter offers",
+                        tint = MaterialTheme.colorScheme.onBackground,
+                        modifier = Modifier.size(23.dp)
+                    )
                 }
             }
         }
 
-        // Screen 4 Inspired Compact Day-of-Week Strip
+        // Collapsible Search & Filter Controls (keeps default viewport clean & mockup-faithful)
         item {
-            val today = LocalDate.now().dayOfWeek
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.spacedBy(5.dp)
+            AnimatedVisibility(
+                visible = showSearchAndFilters || filters.searchQuery.isNotEmpty() || activeFacetCount > 0 || filters.onlyMyWallet || filters.selectedCategory != null,
+                enter = fadeIn() + expandVertically(),
+                exit = fadeOut() + shrinkVertically()
             ) {
-                DayOfWeek.entries.forEach { day ->
-                    val isSelected = selectedDay == day
-                    val isToday = day == today && selectedDay == null
-                    Box(
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 14.dp),
+                    verticalArrangement = Arrangement.spacedBy(10.dp)
+                ) {
+                    Surface(
                         modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .height(40.dp)
-                            .clip(RoundedCornerShape(10.dp))
-                            .background(
-                                if (isSelected) bachatColors.inkCapsuleBg
-                                else MaterialTheme.colorScheme.surface
-                            )
-                            .border(
-                                width = if (isSelected || isToday) 1.dp else 0.7.dp,
-                                color = if (isSelected || isToday) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline,
-                                shape = RoundedCornerShape(10.dp)
-                            )
-                            .clickable {
-                                selectedDay = if (selectedDay == day) null else day
-                            },
-                        contentAlignment = Alignment.Center
+                            .fillMaxWidth()
+                            .height(42.dp),
+                        shape = CircleShape,
+                        color = MaterialTheme.colorScheme.surface,
+                        border = BorderStroke(1.dp, bachatColors.cardBorder)
                     ) {
-                        Column(horizontalAlignment = Alignment.CenterHorizontally) {
-                            Text(
-                                text = day.toShortDayCode(),
-                                style = MaterialTheme.typography.labelSmall.copy(
-                                    fontSize = 9.sp,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                color = if (isSelected) bachatColors.inkCapsuleFg else MaterialTheme.colorScheme.onSurface
+                        Row(
+                            modifier = Modifier
+                                .fillMaxSize()
+                                .padding(horizontal = 14.dp),
+                            verticalAlignment = Alignment.CenterVertically,
+                            horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        ) {
+                            Icon(
+                                imageVector = Icons.Outlined.Search,
+                                contentDescription = "Search deals",
+                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier.size(17.dp)
                             )
-                            if (day == today) {
-                                Text(
-                                    text = "•",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = if (isSelected) bachatColors.inkCapsuleFg else bachatColors.savingsAccent
+                            Box(modifier = Modifier.weight(1f)) {
+                                if (filters.searchQuery.isEmpty()) {
+                                    Text(
+                                        text = "Search merchant, bank, or perk",
+                                        style = MaterialTheme.typography.bodySmall,
+                                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                                    )
+                                }
+                                BasicTextField(
+                                    value = filters.searchQuery,
+                                    onValueChange = { q -> onUpdateFilters { it.copy(searchQuery = q) } },
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .testTag("deals_search_input"),
+                                    textStyle = MaterialTheme.typography.bodyMedium.copy(
+                                        color = MaterialTheme.colorScheme.onSurface
+                                    ),
+                                    singleLine = true,
+                                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
                                 )
+                            }
+                            if (filters.searchQuery.isNotEmpty()) {
+                                IconButton(onClick = { onUpdateFilters { it.copy(searchQuery = "") } }) {
+                                    Icon(
+                                        Icons.Filled.Close,
+                                        contentDescription = "Clear search",
+                                        modifier = Modifier.size(15.dp)
+                                    )
+                                }
                             }
                         }
                     }
+
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .horizontalScroll(rememberScrollState()),
+                        horizontalArrangement = Arrangement.spacedBy(6.dp),
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        SleekPill(
+                            text = "My Wallet",
+                            selected = filters.onlyMyWallet,
+                            onClick = { onUpdateFilters { it.copy(onlyMyWallet = !it.onlyMyWallet) } },
+                            modifier = Modifier.testTag("filter_my_wallet_pill")
+                        )
+                        if (activeCountry == AppCountry.PAKISTAN && filters.selectedCity == null) {
+                            SleekPill(
+                                text = if (filters.showAllCities) "All Cities" else uiState.effectiveCity,
+                                selected = !filters.showAllCities,
+                                onClick = { onUpdateFilters { it.copy(showAllCities = !it.showAllCities) } },
+                                modifier = Modifier.testTag("city_scope_toggle_pill")
+                            )
+                        }
+                        SleekPill(
+                            text = if (activeFacetCount > 0) "Filter ($activeFacetCount)" else "Filter",
+                            selected = activeFacetCount > 0,
+                            onClick = { showFilterSheet = true },
+                            modifier = Modifier.testTag("open_deals_filters_button")
+                        )
+                        SleekPill(
+                            text = "Notify",
+                            selected = false,
+                            onClick = onCheckNewOffers,
+                            modifier = Modifier.testTag("check_new_offers_pill")
+                        )
+                        MerchantCategory.entries.forEach { cat ->
+                            val selected = filters.selectedCategory.equals(cat.displayName, ignoreCase = true)
+                            SleekPill(
+                                text = cat.displayName,
+                                selected = selected,
+                                onClick = {
+                                    onUpdateFilters {
+                                        it.copy(selectedCategory = if (selected) null else cat.displayName)
+                                    }
+                                },
+                                modifier = Modifier.testTag("filter_cat_${cat.name.lowercase()}")
+                            )
+                        }
+                    }
                 }
             }
         }
 
-        // "New For You" Horizontal Carousel
-        if (uiState.newOffersForYou.isNotEmpty()) {
-            item {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 2.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.AutoAwesome,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(14.dp)
-                            )
-                            Text(
-                                text = "New For You",
-                                style = MaterialTheme.typography.titleSmall
-                            )
-                        }
+        // 2. Borderless MON–SUN Strip with emerald dot under active day
+        item {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Row(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(bottom = 10.dp),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+                    val activeDayColor = if (isLight) androidx.compose.ui.graphics.Color(0xFF111827) else MaterialTheme.colorScheme.onBackground
+                    val inactiveDayColor = if (isLight) androidx.compose.ui.graphics.Color(0xFF6B7280) else MaterialTheme.colorScheme.onSurfaceVariant
+                    val dotEmerald = if (isLight) androidx.compose.ui.graphics.Color(0xFF047857) else MaterialTheme.colorScheme.primary
 
-                        Row(
+                    DayOfWeek.entries.forEach { day ->
+                        val isActive = day == highlightedDay
+                        Column(
                             modifier = Modifier
+                                .weight(1f)
                                 .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onCheckNewOffers)
-                                .padding(horizontal = 8.dp, vertical = 3.dp)
-                                .testTag("check_new_offers_pill"),
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                .clip(RoundedCornerShape(8.dp))
+                                .pressScaleClickable(scaleDown = 0.90f) {
+                                    selectedDay = if (selectedDay == day) null else day
+                                }
+                                .padding(vertical = 8.dp),
+                            horizontalAlignment = Alignment.CenterHorizontally,
+                            verticalArrangement = Arrangement.spacedBy(5.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.NotificationsActive,
-                                contentDescription = "Notify new offers",
-                                tint = bachatColors.savingsAccent,
-                                modifier = Modifier.size(13.dp)
-                            )
                             Text(
-                                text = "Notify Me",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = bachatColors.savingsAccent
+                                text = day.toShortDayCode(),
+                                style = MaterialTheme.typography.labelSmall.copy(
+                                    fontSize = 11.5.sp,
+                                    letterSpacing = 0.5.sp,
+                                    fontWeight = if (isActive) FontWeight.Bold else FontWeight.Medium
+                                ),
+                                color = if (isActive) activeDayColor else inactiveDayColor
+                            )
+                            Box(
+                                modifier = Modifier
+                                    .size(4.dp)
+                                    .clip(CircleShape)
+                                    .background(
+                                        if (isActive) dotEmerald
+                                        else androidx.compose.ui.graphics.Color.Transparent
+                                    )
                             )
                         }
                     }
+                }
 
-                    LazyRow(horizontalArrangement = Arrangement.spacedBy(8.dp)) {
+                HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
+            }
+        }
+
+        // 3. Open Horizontal "MATCHED TO YOUR WALLET" Spotlight (Zero Boxes)
+        if (uiState.newOffersForYou.isNotEmpty()) {
+            item {
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 18.dp),
+                    verticalArrangement = Arrangement.spacedBy(14.dp)
+                ) {
+                    Text(
+                        text = "MATCHED TO YOUR WALLET",
+                        style = MaterialTheme.typography.labelSmall.copy(
+                            fontSize = 11.sp,
+                            letterSpacing = 1.1.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+
+                    LazyRow(
+                        horizontalArrangement = Arrangement.spacedBy(26.dp)
+                    ) {
                         items(uiState.newOffersForYou, key = { it.deal.id }) { match ->
-                            NewOfferCarouselCard(
+                            MatchedWalletSpotlightItem(
                                 match = match,
                                 onClick = { selectedDealForDetail = match.deal }
                             )
                         }
                     }
                 }
+                HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
             }
         }
 
-        // Sleek Search Pill
-        item {
-            Surface(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .height(38.dp),
-                shape = RoundedCornerShape(999.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxSize()
-                        .padding(horizontal = 12.dp),
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Search,
-                        contentDescription = "Search deals",
-                        tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                        modifier = Modifier.size(16.dp)
-                    )
-                    Box(modifier = Modifier.weight(1f)) {
-                        if (filters.searchQuery.isEmpty()) {
-                            Text(
-                                text = "Search merchant, bank, or FX offer",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                        BasicTextField(
-                            value = filters.searchQuery,
-                            onValueChange = { q -> onUpdateFilters { it.copy(searchQuery = q) } },
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .testTag("deals_search_input"),
-                            textStyle = MaterialTheme.typography.bodyMedium.copy(
-                                color = MaterialTheme.colorScheme.onSurface
-                            ),
-                            singleLine = true,
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground)
-                        )
-                    }
-                    if (filters.searchQuery.isNotEmpty()) {
-                        IconButton(onClick = { onUpdateFilters { it.copy(searchQuery = "") } }) {
-                            Icon(
-                                Icons.Filled.Close,
-                                contentDescription = "Clear search",
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Category + My Wallet Quick Toggle Pills
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .horizontalScroll(rememberScrollState()),
-                horizontalArrangement = Arrangement.spacedBy(6.dp)
-            ) {
-                SleekPill(
-                    text = "My Wallet",
-                    selected = filters.onlyMyWallet,
-                    onClick = { onUpdateFilters { it.copy(onlyMyWallet = !it.onlyMyWallet) } },
-                    modifier = Modifier.testTag("filter_my_wallet_pill"),
-                    selectedBg = bachatColors.inkCapsuleBg,
-                    selectedFg = bachatColors.inkCapsuleFg
-                )
-                SleekPill(
-                    text = "All",
-                    selected = filters.selectedCategory == null && !filters.onlyMyWallet,
-                    onClick = { onUpdateFilters { it.copy(selectedCategory = null, onlyMyWallet = false) } },
-                    selectedBg = bachatColors.inkCapsuleBg,
-                    selectedFg = bachatColors.inkCapsuleFg
-                )
-                MerchantCategory.entries.forEach { cat ->
-                    val selected = filters.selectedCategory.equals(cat.displayName, ignoreCase = true)
-                    SleekPill(
-                        text = cat.displayName,
-                        selected = selected,
-                        onClick = {
-                            onUpdateFilters {
-                                it.copy(selectedCategory = if (selected) null else cat.displayName)
-                            }
-                        },
-                        modifier = Modifier.testTag("filter_cat_${cat.name.lowercase()}"),
-                        selectedBg = bachatColors.inkCapsuleBg,
-                        selectedFg = bachatColors.inkCapsuleFg
-                    )
-                }
-            }
-        }
-
+        // 4. Hairline-Divided Deals List (Zero Boxes)
         if (dayFilteredDeals.isEmpty()) {
             item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(16.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                Column(
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(vertical = 40.dp),
+                    horizontalAlignment = Alignment.CenterHorizontally,
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(24.dp),
-                        horizontalAlignment = Alignment.CenterHorizontally,
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.SearchOff,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(30.dp)
-                        )
-                        Text("No matching deals", style = MaterialTheme.typography.titleSmall)
-                        TextButton(onClick = {
-                            selectedDay = null
-                            onUpdateFilters { ExplorerFilters() }
-                        }) {
-                            Text("Reset filters")
-                        }
+                    Icon(
+                        imageVector = Icons.Filled.SearchOff,
+                        contentDescription = null,
+                        tint = MaterialTheme.colorScheme.primary,
+                        modifier = Modifier.size(32.dp)
+                    )
+                    Text("No matching deals", style = MaterialTheme.typography.titleSmall)
+                    TextButton(onClick = {
+                        selectedDay = null
+                        onUpdateFilters { ExplorerFilters(showAllCities = true) }
+                    }) {
+                        Text("Show all cities & clear filters")
                     }
                 }
             }
         } else {
-            items(dayFilteredDeals, key = { it.id }) { deal ->
-                val isInWallet = activeWalletCards.any { CardRecommenderEngine.isCardEligibleForDeal(it, deal) }
-                CleanDealCapsuleRow(
+            itemsIndexed(dayFilteredDeals, key = { _, deal -> deal.id }) { idx, deal ->
+                EditorialOfferRow(
                     deal = deal,
-                    isInWallet = isInWallet,
                     onClick = { selectedDealForDetail = deal }
+                )
+                if (idx < dayFilteredDeals.lastIndex) {
+                    HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
+                }
+            }
+            item {
+                Text(
+                    text = uiState.settings.dealsVerifiedLabel,
+                    style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.5.sp),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant.copy(alpha = 0.78f),
+                    modifier = Modifier
+                        .fillMaxWidth()
+                        .padding(top = 18.dp, bottom = 6.dp)
+                        .testTag("deals_verified_footer")
                 )
             }
         }
     }
 
+    // Filter Bottom Sheet
     if (showFilterSheet) {
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         ModalBottomSheet(
             onDismissRequest = { showFilterSheet = false },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
         ) {
             Column(
                 modifier = Modifier
@@ -459,7 +476,7 @@ fun DealsExplorerScreen(
 
                 SheetFilterGroup(
                     label = "Bank / Wallet",
-                    options = PakistaniBank.entries.map { it.displayName },
+                    options = PakistaniBank.selectableBanks.map { it.displayName },
                     selected = filters.selectedBank,
                     tagPrefix = "filter_bank",
                     onSelect = { bank ->
@@ -487,27 +504,16 @@ fun DealsExplorerScreen(
                     }
                 )
 
-                Box(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 20.dp)
-                        .minimumInteractiveComponentSize()
-                        .height(36.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(bachatColors.inkCapsuleBg)
-                        .clickable { showFilterSheet = false },
-                    contentAlignment = Alignment.Center
-                ) {
-                    Text(
-                        text = "Show ${dayFilteredDeals.size} Offers",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = bachatColors.inkCapsuleFg
-                    )
-                }
+                SapphireGradientButton(
+                    text = "Show ${dayFilteredDeals.size} Offers",
+                    onClick = { showFilterSheet = false },
+                    modifier = Modifier.padding(bottom = 20.dp)
+                )
             }
         }
     }
 
+    // Deal Detail Bottom Sheet
     selectedDealForDetail?.let { deal ->
         val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
         val presets = if (deal.currencyCode.equals("PKR", true)) listOf(1500, 3000, 5000, 10000) else listOf(20, 50, 100, 250)
@@ -517,12 +523,14 @@ fun DealsExplorerScreen(
 
         ModalBottomSheet(
             onDismissRequest = { selectedDealForDetail = null },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 20.dp, vertical = 6.dp),
+                    .padding(horizontal = 22.dp, vertical = 6.dp),
                 verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Row(
@@ -538,70 +546,53 @@ fun DealsExplorerScreen(
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
-                    Box(
-                        modifier = Modifier
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(bachatColors.inkCapsuleBg)
-                            .padding(horizontal = 12.dp, vertical = 6.dp)
-                    ) {
-                        Text(
-                            "${deal.discountPercent}% OFF",
-                            style = NumericBadgeStyle,
-                            color = bachatColors.inkCapsuleFg
-                        )
-                    }
+                    Text(
+                        text = "${deal.discountPercent}% OFF",
+                        style = EditorialSerifHeroStyle.copy(fontSize = 22.sp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
 
                 Text(deal.notes, style = MaterialTheme.typography.bodyMedium)
 
-                Surface(
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.65f)
+                HorizontalDivider(color = bachatColors.cardBorder)
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
-                    Column(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(12.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
-                    ) {
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text("Preview on bill", style = MaterialTheme.typography.labelMedium)
-                            Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                                presets.forEach { amt ->
-                                    val label = if (amt >= 1000) "${amt / 1000.0}".removeSuffix(".0") + "k" else "$amt"
-                                    SleekPill(
-                                        text = label,
-                                        selected = previewBill == amt,
-                                        onClick = { previewBill = amt },
-                                        selectedBg = bachatColors.inkCapsuleBg,
-                                        selectedFg = bachatColors.inkCapsuleFg
-                                    )
-                                }
-                            }
-                        }
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Text(
-                                text = "Cap ${DealNotificationHelper.formatMoney(deal.maxCapAmount, deal.currencyCode)} • Min ${DealNotificationHelper.formatMoney(deal.minSpendAmount, deal.currencyCode)}",
-                                style = MaterialTheme.typography.bodySmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            Text(
-                                text = "Save ${DealNotificationHelper.formatMoney(previewSaved, deal.currencyCode)}",
-                                style = NumericHeroStyle,
-                                color = bachatColors.savingsAccent
+                    Text("Preview on bill", style = MaterialTheme.typography.labelLarge)
+                    Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
+                        presets.forEach { amt ->
+                            val label = if (amt >= 1000) "${amt / 1000.0}".removeSuffix(".0") + "k" else "$amt"
+                            SleekPill(
+                                text = label,
+                                selected = previewBill == amt,
+                                onClick = { previewBill = amt }
                             )
                         }
                     }
                 }
+
+                Row(
+                    modifier = Modifier.fillMaxWidth(),
+                    horizontalArrangement = Arrangement.SpaceBetween,
+                    verticalAlignment = Alignment.CenterVertically
+                ) {
+                    Text(
+                        text = "${compactCapLabel(deal.maxCapAmount)} • Min ${DealNotificationHelper.formatMoney(deal.minSpendAmount, deal.currencyCode)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                    )
+                    Text(
+                        text = "Save ${DealNotificationHelper.formatMoney(previewSaved, deal.currencyCode)}",
+                        style = NumericHeroStyle.copy(fontSize = 20.sp),
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+
+                HorizontalDivider(color = bachatColors.cardBorder)
 
                 Text(
                     text = "Eligible: ${deal.eligibleTiers.joinToString(", ")} (${deal.eligibleNetworks.joinToString("/")})",
@@ -613,136 +604,197 @@ fun DealsExplorerScreen(
                     style = MaterialTheme.typography.bodySmall,
                     color = MaterialTheme.colorScheme.onSurfaceVariant
                 )
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(bottom = 20.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Text(
-                        text = if (inWallet) "✓ Eligible card in your Wallet" else "Not yet in your Wallet",
-                        style = MaterialTheme.typography.labelMedium,
-                        color = if (inWallet) bachatColors.savingsAccent else MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(bachatColors.inkCapsuleBg)
-                            .clickable {
-                                val brandId = deal.merchantId
-                                selectedDealForDetail = null
-                                onTryMerchantOnNearMe(brandId)
-                            }
-                            .padding(horizontal = 15.dp)
-                            .testTag("try_deal_near_me_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(5.dp)
-                        ) {
-                            Text(
-                                text = "Check on Radar",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = bachatColors.inkCapsuleFg
-                            )
-                            Icon(
-                                Icons.Filled.ArrowForward,
-                                contentDescription = null,
-                                tint = bachatColors.inkCapsuleFg,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
+                val validityText = buildString {
+                    when {
+                        !deal.validUntil.isNullOrBlank() -> append("Valid until ${deal.validUntil.take(10)}")
+                        deal.endsInDays != null -> append("Ends in ${deal.endsInDays}d")
+                        else -> append("Ongoing bank offer")
                     }
+                    append(" • ")
+                    append(uiState.settings.dealsVerifiedLabel)
                 }
+                Text(
+                    text = validityText,
+                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.Medium),
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                Text(
+                    text = if (inWallet) "✓ Eligible card active in Wallet" else "Not yet in Wallet",
+                    style = MaterialTheme.typography.labelMedium,
+                    color = if (inWallet) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onSurfaceVariant
+                )
+
+                SapphireGradientButton(
+                    text = "Check on Radar",
+                    onClick = {
+                        val brandId = deal.merchantId
+                        selectedDealForDetail = null
+                        onTryMerchantOnNearMe(brandId)
+                    },
+                    trailingIcon = Icons.AutoMirrored.Filled.ArrowForward,
+                    modifier = Modifier
+                        .padding(bottom = 20.dp)
+                        .testTag("try_deal_near_me_button")
+                )
             }
         }
     }
 }
 
 @Composable
-private fun NewOfferCarouselCard(
+private fun MatchedWalletSpotlightItem(
     match: NewOfferMatch,
     onClick: () -> Unit
 ) {
-    val bachatColors = LocalBachatColors.current
-    Surface(
-        onClick = onClick,
+    val deal = match.deal
+    val capText = compactCapLabel(deal.maxCapAmount)
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+    val primaryInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF111827) else MaterialTheme.colorScheme.onBackground
+    val mutedInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF6B7280) else MaterialTheme.colorScheme.onSurfaceVariant
+    val emerald = if (isLight) androidx.compose.ui.graphics.Color(0xFF047857) else MaterialTheme.colorScheme.primary
+
+    Row(
         modifier = Modifier
-            .width(198.dp)
-            .testTag("new_offer_card_${match.deal.id}"),
-        shape = RoundedCornerShape(14.dp),
-        color = bachatColors.inkCapsuleBg
+            .clip(RoundedCornerShape(10.dp))
+            .pressScaleClickable(scaleDown = 0.95f, onClick = onClick)
+            .padding(vertical = 4.dp, horizontal = 2.dp)
+            .testTag("new_offer_card_${deal.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(12.dp)
     ) {
-        Column(
-            modifier = Modifier.padding(11.dp),
-            verticalArrangement = Arrangement.spacedBy(6.dp)
+        Box(
+            modifier = Modifier.size(32.dp),
+            contentAlignment = Alignment.Center
         ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Box(
-                    modifier = Modifier
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(bachatColors.inkCapsuleFg.copy(alpha = 0.16f))
-                        .padding(horizontal = 6.dp, vertical = 2.dp)
-                ) {
-                    Text(
-                        text = "NEW",
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                        color = bachatColors.inkCapsuleFg
-                    )
+            MerchantBrandMark(
+                brandId = deal.merchantId,
+                brandName = deal.merchantName,
+                category = deal.category,
+                size = 32.dp
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(1.dp)) {
+            Text(
+                text = "${deal.discountPercent}% OFF",
+                style = NumericBadgeStyle.copy(
+                    fontSize = 15.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = emerald
+            )
+            Text(
+                text = deal.merchantName,
+                style = MaterialTheme.typography.bodyMedium.copy(
+                    fontSize = 14.sp,
+                    fontWeight = FontWeight.SemiBold
+                ),
+                color = primaryInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            Text(
+                text = "${match.matchingCard.bank} • $capText",
+                style = MaterialTheme.typography.bodySmall.copy(fontSize = 12.sp),
+                color = mutedInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
+    }
+}
+
+@Composable
+private fun EditorialOfferRow(
+    deal: BankDeal,
+    onClick: () -> Unit
+) {
+    val isCashback = deal.category.equals("Fuel", ignoreCase = true) ||
+        deal.notes.contains("cashback", ignoreCase = true)
+    val valueLabel = if (isCashback) "${deal.discountPercent}% Cash" else "${deal.discountPercent}%"
+    val capLabel = compactCapLabel(deal.maxCapAmount)
+    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+    val primaryInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF111827) else MaterialTheme.colorScheme.onBackground
+    val mutedInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF6B7280) else MaterialTheme.colorScheme.onSurfaceVariant
+    val emerald = if (isLight) androidx.compose.ui.graphics.Color(0xFF047857) else MaterialTheme.colorScheme.primary
+
+    Row(
+        modifier = Modifier
+            .fillMaxWidth()
+            .clip(RoundedCornerShape(8.dp))
+            .pressScaleClickable(scaleDown = 0.98f, onClick = onClick)
+            .padding(vertical = 15.dp, horizontal = 2.dp)
+            .testTag("deal_card_${deal.id}"),
+        verticalAlignment = Alignment.CenterVertically,
+        horizontalArrangement = Arrangement.spacedBy(14.dp)
+    ) {
+        Box(
+            modifier = Modifier.size(32.dp),
+            contentAlignment = Alignment.Center
+        ) {
+            MerchantBrandMark(
+                brandId = deal.merchantId,
+                brandName = deal.merchantName,
+                category = deal.category,
+                size = 32.dp
+            )
+        }
+
+        Column(
+            modifier = Modifier.weight(1f),
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = deal.merchantName,
+                style = MaterialTheme.typography.titleMedium.copy(
+                    fontSize = 15.5.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = primaryInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+            val subtitleMeta = buildString {
+                append("${deal.bank} • ${deal.category}")
+                if (deal.endsInDays != null && deal.endsInDays in 0..7) {
+                    append(" • Ends ${deal.endsInDays}d")
+                } else if (!deal.validUntil.isNullOrBlank()) {
+                    append(" • Till ${deal.validUntil.take(10)}")
                 }
-
-                match.deal.endsInDays?.let { days ->
-                    Text(
-                        text = "Ends ${days}d",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = bachatColors.inkCapsuleFg.copy(alpha = 0.78f)
-                    )
-                }
             }
+            Text(
+                text = subtitleMeta,
+                style = MaterialTheme.typography.bodySmall.copy(
+                    fontSize = 13.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = mutedInk,
+                maxLines = 1,
+                overflow = TextOverflow.Ellipsis
+            )
+        }
 
-            Column {
-                Text(
-                    text = match.deal.merchantName,
-                    style = MaterialTheme.typography.titleSmall.copy(fontWeight = FontWeight.Bold),
-                    color = bachatColors.inkCapsuleFg,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-                Text(
-                    text = match.matchingCard.shortTitle,
-                    style = MaterialTheme.typography.labelSmall,
-                    color = bachatColors.inkCapsuleFg.copy(alpha = 0.75f),
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = "${match.deal.discountPercent}% OFF",
-                    style = NumericBadgeStyle,
-                    color = bachatColors.savingsAccent
-                )
-                Text(
-                    text = "Cap ${DealNotificationHelper.formatMoney(match.deal.maxCapAmount, match.deal.currencyCode)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = bachatColors.inkCapsuleFg.copy(alpha = 0.78f)
-                )
-            }
+        Column(
+            horizontalAlignment = Alignment.End,
+            verticalArrangement = Arrangement.spacedBy(2.dp)
+        ) {
+            Text(
+                text = valueLabel,
+                style = NumericBadgeStyle.copy(
+                    fontSize = 16.5.sp,
+                    fontWeight = FontWeight.Bold
+                ),
+                color = emerald
+            )
+            Text(
+                text = capLabel,
+                style = MaterialTheme.typography.labelSmall.copy(
+                    fontSize = 11.5.sp,
+                    fontWeight = FontWeight.Medium
+                ),
+                color = mutedInk
+            )
         }
     }
 }
@@ -755,8 +807,7 @@ private fun SheetFilterGroup(
     tagPrefix: String,
     onSelect: (String) -> Unit
 ) {
-    val bachatColors = LocalBachatColors.current
-    Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+    Column(verticalArrangement = Arrangement.spacedBy(5.dp)) {
         Text(
             label,
             style = MaterialTheme.typography.labelMedium,
@@ -774,110 +825,8 @@ private fun SheetFilterGroup(
                     text = item,
                     selected = isSelected,
                     onClick = { onSelect(item) },
-                    modifier = Modifier.testTag("${tagPrefix}_${item.lowercase().replace(" ", "_")}"),
-                    selectedBg = bachatColors.inkCapsuleBg,
-                    selectedFg = bachatColors.inkCapsuleFg
+                    modifier = Modifier.testTag("${tagPrefix}_${item.lowercase().replace(" ", "_")}")
                 )
-            }
-        }
-    }
-}
-
-/**
- * Screen 4 inspired sharp capsule row: wallet-matched offers highlighted with crisp ink style + check.
- */
-@Composable
-private fun CleanDealCapsuleRow(
-    deal: BankDeal,
-    isInWallet: Boolean,
-    onClick: () -> Unit
-) {
-    val bachatColors = LocalBachatColors.current
-    Surface(
-        onClick = onClick,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("deal_card_${deal.id}"),
-        shape = RoundedCornerShape(999.dp),
-        color = if (isInWallet) bachatColors.inkCapsuleBg else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            0.8.dp,
-            if (isInWallet) bachatColors.inkCapsuleBg else MaterialTheme.colorScheme.outline
-        )
-    ) {
-        val fg = if (isInWallet) bachatColors.inkCapsuleFg else MaterialTheme.colorScheme.onSurface
-        val muted = if (isInWallet) bachatColors.inkCapsuleFg.copy(alpha = 0.72f) else MaterialTheme.colorScheme.onSurfaceVariant
-
-        Row(
-            modifier = Modifier
-                .fillMaxWidth()
-                .padding(horizontal = 16.dp, vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically,
-            horizontalArrangement = Arrangement.SpaceBetween
-        ) {
-            Column(modifier = Modifier.weight(1f), verticalArrangement = Arrangement.spacedBy(1.dp)) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    Text(
-                        text = deal.merchantName,
-                        style = MaterialTheme.typography.titleSmall,
-                        color = fg,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    Text(
-                        text = "• ${deal.bank}",
-                        style = MaterialTheme.typography.bodySmall,
-                        color = muted,
-                        maxLines = 1,
-                        overflow = TextOverflow.Ellipsis
-                    )
-                    if (deal.isNew) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    if (isInWallet) bachatColors.inkCapsuleFg.copy(alpha = 0.2f)
-                                    else MaterialTheme.colorScheme.surfaceVariant
-                                )
-                                .padding(horizontal = 5.dp, vertical = 1.dp)
-                        ) {
-                            Text(
-                                text = "NEW",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                color = fg
-                            )
-                        }
-                    }
-                }
-                Text(
-                    text = "${deal.eligibleTiers.take(2).joinToString(", ")} • Up to ${DealNotificationHelper.formatMoney(deal.maxCapAmount, deal.currencyCode)}",
-                    style = MaterialTheme.typography.labelSmall,
-                    color = muted,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis
-                )
-            }
-
-            Row(
-                verticalAlignment = Alignment.CenterVertically,
-                horizontalArrangement = Arrangement.spacedBy(8.dp)
-            ) {
-                Text(
-                    text = "${deal.discountPercent}%",
-                    style = NumericBadgeStyle,
-                    color = if (isInWallet) bachatColors.savingsAccent else fg
-                )
-                if (isInWallet) {
-                    Icon(
-                        imageVector = Icons.Filled.Check,
-                        contentDescription = "In your wallet",
-                        tint = bachatColors.inkCapsuleFg,
-                        modifier = Modifier.size(16.dp)
-                    )
-                }
             }
         }
     }

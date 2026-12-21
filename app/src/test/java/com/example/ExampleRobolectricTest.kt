@@ -254,4 +254,218 @@ class ExampleRobolectricTest {
         assertEquals(1, workInfos.size)
         assertEquals(WorkInfo.State.ENQUEUED, workInfos.first().state)
     }
+
+    @Test
+    fun `attock merchants load and attock exclusive bank offers hide when moved to another city`() {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val assetDataSource = DealsAssetDataSource(context)
+        val merchants = assetDataSource.loadMerchants()
+        val deals = assetDataSource.loadDealsForCountry("PK")
+
+        val attockMerchants = merchants.filter { it.city.equals("Attock", ignoreCase = true) }
+        assertTrue("Expected Attock merchants in merchants.json", attockMerchants.size >= 5)
+
+        val hblCard = listOf(
+            WalletCard(
+                id = 10,
+                bank = "HBL",
+                network = CardNetwork.VISA.displayName,
+                type = CardType.CREDIT.displayName,
+                tier = CardTier.GOLD.displayName,
+                isEnabled = true
+            )
+        )
+
+        val attockCheezious = CardRecommenderEngine.recommend(
+            merchantBrandId = "cheezious",
+            ownedCards = hblCard,
+            allDeals = deals,
+            billAmountPkr = 3000,
+            dayOfWeek = DayOfWeek.FRIDAY,
+            orderType = OrderType.DINE_IN,
+            city = "Attock",
+            countryCode = "PK"
+        )
+        assertEquals("cheezious_hbl_attock", attockCheezious.bestWalletMatch?.deal?.id)
+
+        val attockOnlyDealsInAttock = deals.filter {
+            it.cities.any { c -> c.equals("Attock", true) } &&
+                CardRecommenderEngine.isDealValidInCity(it, "Attock")
+        }
+        assertTrue("Expected Attock-exclusive offers when city is Attock", attockOnlyDealsInAttock.size >= 4)
+
+        val attockOnlyDealsInLahore = deals.filter {
+            it.cities.any { c -> c.equals("Attock", true) } &&
+                CardRecommenderEngine.isDealValidInCity(it, "Lahore")
+        }
+        assertTrue("Expected Attock-exclusive offers to disappear when moved to Lahore", attockOnlyDealsInLahore.isEmpty())
+    }
+
+    @Test
+    fun `cdn sync rejects sha256 mismatch, missing sha256, and handles http 500 offline fallback`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = BachatDatabase.getInstance(context)
+        val prefs = UserPreferencesRepository(context)
+        val dataSource = DealsAssetDataSource(context)
+        val repo = BachatRepository(db.bachatDao(), prefs, dataSource)
+
+        val remotePkJson = """
+            [
+              {
+                "id": "bad_sha_deal",
+                "merchantId": "kfc",
+                "merchantName": "KFC",
+                "category": "Dining",
+                "bank": "Meezan Bank",
+                "countryCode": "PK",
+                "currencyCode": "PKR",
+                "eligibleNetworks": ["Mastercard"],
+                "eligibleTypes": ["Debit"],
+                "eligibleTiers": ["Platinum"],
+                "discountPercent": 45,
+                "maxCapAmount": 2000,
+                "minSpendAmount": 500,
+                "validDays": ["FRI"],
+                "orderTypes": ["Dine-In"],
+                "cities": ["All"],
+                "notes": "Should not save",
+                "validUntil": "2028-12-31"
+              }
+            ]
+        """.trimIndent()
+
+        // 1. Mismatched 64-char SHA-256
+        val mismatchManifest = """
+            {
+              "schemaVersion": 1,
+              "generatedAt": "2026-12-20T00:00:00Z",
+              "countries": {
+                "PK": { "version": 150, "sha256": "${"a".repeat(64)}", "url": "deals_pk.json" }
+              }
+            }
+        """.trimIndent()
+
+        val mismatchClient = OkHttpClient.Builder().addInterceptor { chain ->
+            val body = if (chain.request().url.toString().endsWith("manifest.json")) mismatchManifest else remotePkJson
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+
+        val mismatchOutcome = DealsSyncManager(context, repo, dataSource, mismatchClient).syncRelevantCountries()
+        assertTrue(mismatchOutcome is DealsSyncOutcome.UpToDate)
+        assertFalse(dataSource.loadDeals(forceReload = true).any { it.id == "bad_sha_deal" })
+
+        // 2. Missing SHA-256 (fail-closed)
+        val missingShaManifest = """
+            {
+              "schemaVersion": 1,
+              "generatedAt": "2026-12-20T00:00:00Z",
+              "countries": {
+                "PK": { "version": 151, "sha256": "", "url": "deals_pk.json" }
+              }
+            }
+        """.trimIndent()
+
+        val missingShaClient = OkHttpClient.Builder().addInterceptor { chain ->
+            val body = if (chain.request().url.toString().endsWith("manifest.json")) missingShaManifest else remotePkJson
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body(body.toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+
+        val missingOutcome = DealsSyncManager(context, repo, dataSource, missingShaClient).syncRelevantCountries()
+        assertTrue(missingOutcome is DealsSyncOutcome.UpToDate)
+        assertFalse(dataSource.loadDeals(forceReload = true).any { it.id == "bad_sha_deal" })
+
+        // 3. HTTP 500 server failure -> OfflineFallback
+        val error500Client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(500)
+                .message("Internal Server Error")
+                .body("error".toResponseBody("text/plain".toMediaType()))
+                .build()
+        }.build()
+
+        val errOutcome = DealsSyncManager(context, repo, dataSource, error500Client).syncRelevantCountries()
+        assertTrue(errOutcome is DealsSyncOutcome.OfflineFallback)
+    }
+
+    @Test
+    fun `live fx rate manager retains cached rates on invalid json or http failure`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val prefs = UserPreferencesRepository(context)
+        prefs.updateFxRatesBulk(mapOf("USD" to 281.25), "Cached • Dec 18")
+
+        val invalidJsonClient = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(200)
+                .message("OK")
+                .body("{not valid json".toResponseBody("application/json".toMediaType()))
+                .build()
+        }.build()
+
+        val invalidOutcome = com.example.data.sync.LiveFxRateManager(prefs, invalidJsonClient).syncLiveRates(force = true)
+        assertTrue(invalidOutcome is com.example.data.sync.FxSyncOutcome.OfflineFallback)
+        assertEquals(281.25, prefs.getSettingsSnapshot().rateToPkr("USD"), 0.001)
+
+        val http500Client = OkHttpClient.Builder().addInterceptor { chain ->
+            Response.Builder()
+                .request(chain.request())
+                .protocol(Protocol.HTTP_1_1)
+                .code(500)
+                .message("Server Error")
+                .body("".toResponseBody("text/plain".toMediaType()))
+                .build()
+        }.build()
+
+        val offlineOutcome = com.example.data.sync.LiveFxRateManager(prefs, http500Client).syncLiveRates(force = true)
+        assertTrue(offlineOutcome is com.example.data.sync.FxSyncOutcome.OfflineFallback)
+        assertEquals(281.25, prefs.getSettingsSnapshot().rateToPkr("USD"), 0.001)
+    }
+
+    @Test
+    fun `foreign gps city ukiah us does not overwrite lahore pk and triggers travel mode prompt`() = runBlocking {
+        val context = ApplicationProvider.getApplicationContext<Context>()
+        val db = BachatDatabase.getInstance(context)
+        val prefs = UserPreferencesRepository(context)
+        val dataSource = DealsAssetDataSource(context)
+        val repo = BachatRepository(db.bachatDao(), prefs, dataSource)
+        val geofenceManager = com.example.geofence.GeofenceManager(context, repo)
+
+        prefs.setHomeCountry("PK")
+        prefs.setTravelModeEnabled(false)
+        prefs.setSelectedCity("Lahore", manualOverride = false)
+        prefs.setAutoDetectLocation(true)
+        prefs.setSimulatedGpsPromptCountry(null)
+
+        val vm = com.example.ui.BachatViewModel(context, repo, geofenceManager)
+        val accepted = vm.handleResolvedCityWithCountryGuard(
+            lat = 39.1502,
+            lon = -123.2078,
+            resolved = com.example.geofence.ResolvedCityInfo(
+                city = "Ukiah",
+                areaLabel = "Ukiah",
+                countryCode = "US"
+            ),
+            explicitRequest = true
+        )
+
+        assertFalse("Foreign US coordinates must not be accepted while active country is PK", accepted)
+        val updatedSettings = prefs.getSettingsSnapshot()
+        assertEquals("Lahore", updatedSettings.selectedCity)
+        assertEquals("US", updatedSettings.simulatedGpsPromptCountryCode)
+    }
 }

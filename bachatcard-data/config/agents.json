@@ -1,7 +1,7 @@
 {
   "schema_version": 1,
-  "cdn_base_url": "https://cdn.bachatcard.app/data",
-  "github_pages_fallback_url": "https://raw.githubusercontent.com/YOUR_GITHUB_USERNAME/bachatcard-data/main/data",
+  "cdn_base_url": "https://rohaantalhaa.github.io/BachatCard",
+  "github_pages_fallback_url": "https://raw.githubusercontent.com/rohaantalhaa/BachatCard/main/cdn/data",
   "safety_gates": {
     "min_discount_percent": 1,
     "max_discount_percent": 90,

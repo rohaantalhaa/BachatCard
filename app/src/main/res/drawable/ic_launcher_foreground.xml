@@ -3,6 +3,6 @@
     <item
         android:width="66dp"
         android:height="66dp"
-        android:drawable="@drawable/bachat_card_icon_1797514425331"
+        android:drawable="@drawable/bachat_logo_mark"
         android:gravity="center" />
 </layer-list>

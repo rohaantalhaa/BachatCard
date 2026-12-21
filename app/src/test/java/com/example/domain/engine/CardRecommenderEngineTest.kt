@@ -226,4 +226,228 @@ class CardRecommenderEngineTest {
         assertEquals(1, checklist.loungeCards.size)
         assertEquals("SadaPay", checklist.bestRewardCard?.bank)
     }
+
+    @Test
+    fun `handles empty wallet gracefully across recommend, FX, and travel checklist`() {
+        val rec = CardRecommenderEngine.recommend(
+            merchantBrandId = "kfc",
+            ownedCards = emptyList(),
+            allDeals = sampleDeals,
+            billAmountPkr = 3000,
+            dayOfWeek = DayOfWeek.FRIDAY,
+            orderType = OrderType.DINE_IN,
+            city = "Lahore",
+            countryCode = "PK"
+        )
+        assertNull(rec.bestWalletMatch)
+        assertTrue(rec.otherWalletMatches.isEmpty())
+        assertTrue(rec.betterUnownedOptions.isNotEmpty())
+
+        val fx = CardRecommenderEngine.recommendForForeignOrOnline(
+            ownedCards = emptyList(),
+            allDeals = sampleDeals,
+            merchantBrandId = "kfc",
+            foreignAmount = 100.0,
+            currencyCode = "USD",
+            rateToPkr = 278.5
+        )
+        assertTrue(fx.rankedCards.isEmpty())
+        assertNull(fx.bestCard)
+        assertNull(fx.worstCard)
+        assertEquals(0, fx.savingsVsWorstCardPkr)
+
+        val checklist = CardRecommenderEngine.buildTravelChecklist(emptyList())
+        assertNull(checklist.bestLowFxCard)
+        assertTrue(checklist.loungeCards.isEmpty())
+        assertNull(checklist.bestRewardCard)
+    }
+
+    @Test
+    fun `enforces minSpendAmount boundaries and treats maxCapAmount 0 as uncapped`() {
+        val deal = sampleDeals.first().copy(
+            id = "uncapped_deal",
+            discountPercent = 20,
+            minSpendAmount = 1000,
+            maxCapAmount = 0
+        )
+
+        assertEquals(0, CardRecommenderEngine.calculateExactSavingsAmount(999, deal))
+        assertEquals(200, CardRecommenderEngine.calculateExactSavingsAmount(1000, deal))
+        assertEquals(10000, CardRecommenderEngine.calculateExactSavingsAmount(50000, deal))
+    }
+
+    @Test
+    fun `prefers higher PKR savings over higher raw discount percent with small cap`() {
+        val highPercentLowCap = BankDeal(
+            id = "small_cap",
+            merchantId = "kfc",
+            merchantName = "KFC",
+            category = "Dining",
+            bank = "HBL",
+            countryCode = "PK",
+            currencyCode = "PKR",
+            eligibleNetworks = listOf("Visa"),
+            eligibleTypes = listOf("Credit"),
+            eligibleTiers = listOf("Gold"),
+            discountPercent = 50,
+            maxCapAmount = 600,
+            minSpendAmount = 500,
+            validDays = emptyList(),
+            orderTypes = emptyList(),
+            cities = listOf("All"),
+            notes = "50% capped at 600"
+        )
+        val lowerPercentBigCap = highPercentLowCap.copy(
+            id = "big_cap",
+            bank = "Meezan Bank",
+            eligibleNetworks = listOf("Mastercard"),
+            eligibleTypes = listOf("Debit"),
+            eligibleTiers = listOf("Platinum"),
+            discountPercent = 25,
+            maxCapAmount = 3000,
+            notes = "25% capped at 3000"
+        )
+        val wallet = listOf(
+            WalletCard(id = 1, bank = "HBL", network = "Visa", type = "Credit", tier = "Gold", isEnabled = true),
+            WalletCard(id = 2, bank = "Meezan Bank", network = "Mastercard", type = "Debit", tier = "Platinum", isEnabled = true)
+        )
+
+        val result = CardRecommenderEngine.recommend(
+            merchantBrandId = "kfc",
+            ownedCards = wallet,
+            allDeals = listOf(highPercentLowCap, lowerPercentBigCap),
+            billAmountPkr = 5000,
+            dayOfWeek = DayOfWeek.WEDNESDAY,
+            orderType = OrderType.DINE_IN,
+            city = "Lahore"
+        )
+
+        assertEquals("Meezan Bank", result.bestWalletMatch?.card?.bank)
+        assertEquals(1250, result.bestWalletMatch?.savedAmount)
+    }
+
+    @Test
+    fun `unknown foreign bank does not get falsely charged 5 percent PK WHT`() {
+        val wallet = listOf(
+            WalletCard(
+                id = 1,
+                bank = "HSBC UK",
+                network = "Visa",
+                type = "Debit",
+                tier = "Platinum",
+                isEnabled = true,
+                fxMarkupPercent = 0.0,
+                rewardRatePercent = 0.0
+            ),
+            WalletCard(
+                id = 2,
+                bank = "HBL",
+                network = "Visa",
+                type = "Credit",
+                tier = "Gold",
+                isEnabled = true,
+                fxMarkupPercent = 0.0,
+                rewardRatePercent = 0.0
+            )
+        )
+
+        val fx = CardRecommenderEngine.recommendForForeignOrOnline(
+            ownedCards = wallet,
+            allDeals = emptyList(),
+            merchantBrandId = "amazon",
+            foreignAmount = 100.0,
+            currencyCode = "USD",
+            rateToPkr = 280.0,
+            whtPercent = 5.0
+        )
+
+        val hsbc = fx.rankedCards.first { it.card.bank == "HSBC UK" }
+        val hbl = fx.rankedCards.first { it.card.bank == "HBL" }
+        assertEquals(0, hsbc.whtPkr)
+        assertEquals(1400, hbl.whtPkr)
+        assertEquals("HSBC UK", fx.bestCard?.card?.bank)
+    }
+
+    @Test
+    fun `travel mode mixed currency FX enforces caps, min spend, and ranks unowned deal by PKR saved`() {
+        val mixedDeals = listOf(
+            BankDeal(
+                id = "gbp_high_pct_tiny_cap",
+                merchantId = "harrods",
+                merchantName = "Harrods",
+                category = "Shopping",
+                bank = "Monzo",
+                countryCode = "GB",
+                currencyCode = "GBP",
+                eligibleNetworks = listOf("Mastercard"),
+                eligibleTypes = listOf("Debit"),
+                eligibleTiers = listOf("Classic"),
+                discountPercent = 50,
+                maxCapAmount = 5, // 5 GBP = ~1770 PKR
+                minSpendAmount = 10,
+                validDays = emptyList(),
+                orderTypes = emptyList(),
+                cities = listOf("London"),
+                notes = "50% up to GBP 5"
+            ),
+            BankDeal(
+                id = "aed_third_currency_capped",
+                merchantId = "harrods",
+                merchantName = "Harrods",
+                category = "Shopping",
+                bank = "Emirates NBD",
+                countryCode = "AE",
+                currencyCode = "AED",
+                eligibleNetworks = listOf("Visa"),
+                eligibleTypes = listOf("Credit"),
+                eligibleTiers = listOf("Platinum"),
+                discountPercent = 20,
+                maxCapAmount = 100, // 100 AED = ~7580 PKR (capped!)
+                minSpendAmount = 200,
+                validDays = emptyList(),
+                orderTypes = emptyList(),
+                cities = listOf("All"),
+                notes = "20% up to AED 100"
+            ),
+            BankDeal(
+                id = "pkr_high_min_unmet",
+                merchantId = "harrods",
+                merchantName = "Harrods",
+                category = "Shopping",
+                bank = "FAB",
+                countryCode = "PK",
+                currencyCode = "PKR",
+                eligibleNetworks = listOf("Visa"),
+                eligibleTypes = listOf("Credit"),
+                eligibleTiers = listOf("Platinum"),
+                discountPercent = 40,
+                maxCapAmount = 50000,
+                minSpendAmount = 100000, // ~282 GBP, unmet for 200 GBP
+                validDays = emptyList(),
+                orderTypes = emptyList(),
+                cities = listOf("All"),
+                notes = "Unmet min spend"
+            )
+        )
+
+        val rates = mapOf("GBP" to 354.0, "AED" to 75.8, "USD" to 278.5)
+        val result = CardRecommenderEngine.recommendForForeignOrOnline(
+            ownedCards = listOf(
+                WalletCard(id = 1, bank = "SadaPay", network = "Mastercard", type = "Debit", tier = "Platinum", fxMarkupPercent = 1.0)
+            ),
+            allDeals = mixedDeals,
+            merchantBrandId = "harrods",
+            foreignAmount = 200.0, // 70,800 PKR (~934 AED)
+            currencyCode = "GBP",
+            rateToPkr = 354.0,
+            whtPercent = 5.0,
+            fxRatesToPkr = rates
+        )
+
+        assertNotNull(result.betterUnownedOption)
+        // Emirates NBD AED deal caps at 100 AED = 7,580 PKR, beating Monzo 5 GBP = 1,770 PKR and FAB unmet PKR min spend
+        assertEquals("aed_third_currency_capped", result.betterUnownedOption?.deal?.id)
+        assertEquals(7580, result.betterUnownedOption?.savedAmount)
+        assertTrue(result.betterUnownedOption?.meetsMinSpend == true)
+    }
 }

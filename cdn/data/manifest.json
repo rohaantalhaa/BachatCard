@@ -1,0 +1,62 @@
+{
+  "schemaVersion": 1,
+  "generatedAt": "2026-12-21T12:12:09Z",
+  "countries": {
+    "AE": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "db0340ce5fe5612392058fa8109cf2492bf5974bdb9a1699e4ae73509d523d45",
+      "dealCount": 3,
+      "url": "deals_ae.json"
+    },
+    "GB": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "1cecba5bcdbef90c21ba62bca1349ec1da0fda69ca4a683cb0e136e8fed0f25f",
+      "dealCount": 3,
+      "url": "deals_gb.json"
+    },
+    "GLOBAL": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "4590fad1e561cd4b68602c16f46b1e8ef326272488e99a83cc65ce39276a01d8",
+      "dealCount": 5,
+      "url": "deals_global.json"
+    },
+    "MY": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "e361bf0ae68e5cde0284b0f0216eb74f8105d35c660b06ddcf974b59727c391d",
+      "dealCount": 2,
+      "url": "deals_my.json"
+    },
+    "PK": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "fd14d88039ed9813fd24ff361f76d0799c739a18926584881b17620fbeb34d3d",
+      "dealCount": 33,
+      "url": "deals_pk.json"
+    },
+    "SA": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "20cf6b631168cc35e11ff747417445ad0c3e948c20248012f919f6eb90bc8f1e",
+      "dealCount": 2,
+      "url": "deals_sa.json"
+    },
+    "SG": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "9026868e74176df9a0e5a4421f7e4898f2ff88d50438fa63365dc914eba1606d",
+      "dealCount": 2,
+      "url": "deals_sg.json"
+    },
+    "US": {
+      "version": 1,
+      "updatedAt": "2026-12-21T12:12:09Z",
+      "sha256": "8d517565aed7770f316bb3f5e07b98f8596a4116a36853a9f0ddd80f4c41089f",
+      "dealCount": 2,
+      "url": "deals_us.json"
+    }
+  }
+}

@@ -20,7 +20,7 @@ android {
     versionName = "1.0"
 
     testInstrumentationRunner = "androidx.test.runner.AndroidJUnitRunner"
-    buildConfigField("String", "DEALS_CDN_BASE_URL", "\"https://cdn.bachatcard.app/data/\"")
+    buildConfigField("String", "DEALS_CDN_BASE_URL", "\"https://rohaantalhaa.github.io/BachatCard/\"")
   }
 
   // Do not remove or modify these signingConfigs. They are necessary for building, installing,

@@ -32,7 +32,7 @@ class DealsSyncWorker(
         fun schedulePeriodicSync(context: Context) {
             runCatching {
                 val constraints = Constraints.Builder()
-                    .setRequiredNetworkType(NetworkType.UNMETERED)
+                    .setRequiredNetworkType(NetworkType.CONNECTED)
                     .setRequiresBatteryNotLow(true)
                     .build()
 

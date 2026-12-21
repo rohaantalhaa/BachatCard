@@ -1,6 +1,5 @@
 package com.example.ui.components
 
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
@@ -64,14 +63,18 @@ fun CountryTravelSheet(
     onToggleAutoDetect: (Boolean) -> Unit,
     onSimulateGpsArrival: (String) -> Unit,
     onUpdateFxRate: (currencyCode: String, rateToPkr: Double) -> Unit,
-    onResetFxRates: () -> Unit
+    onResetFxRates: () -> Unit,
+    isSyncingFx: Boolean = false,
+    onSyncLiveFxRates: () -> Unit = {}
 ) {
     val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
     val bachatColors = LocalBachatColors.current
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     ) {
         Column(
             modifier = Modifier
@@ -101,9 +104,8 @@ fun CountryTravelSheet(
             // Travel Mode Toggle Card
             Surface(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                shape = RoundedCornerShape(14.dp),
+                color = bachatColors.cardElevated
             ) {
                 Column {
                     Row(
@@ -146,7 +148,7 @@ fun CountryTravelSheet(
 
                     HorizontalDivider(
                         modifier = Modifier.padding(horizontal = 14.dp),
-                        color = MaterialTheme.colorScheme.outline
+                        color = MaterialTheme.colorScheme.outline.copy(alpha = 0.45f)
                     )
 
                     Row(
@@ -217,7 +219,7 @@ fun CountryTravelSheet(
                             onClick = { onSelectHomeCountry(country.code) },
                             modifier = Modifier.testTag("home_country_${country.code.lowercase()}"),
                             selectedBg = bachatColors.savingsAccent,
-                            selectedFg = Color.White
+                            selectedFg = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
@@ -243,8 +245,8 @@ fun CountryTravelSheet(
                             selected = selected,
                             onClick = { onSelectTravelCountry(country.code) },
                             modifier = Modifier.testTag("travel_country_${country.code.lowercase()}"),
-                            selectedBg = MaterialTheme.colorScheme.onBackground,
-                            selectedFg = MaterialTheme.colorScheme.background
+                            selectedBg = MaterialTheme.colorScheme.primary,
+                            selectedFg = MaterialTheme.colorScheme.onPrimary
                         )
                     }
                 }
@@ -287,9 +289,8 @@ fun CountryTravelSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 24.dp),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                shape = RoundedCornerShape(14.dp),
+                color = bachatColors.cardElevated
             ) {
                 Column(
                     modifier = Modifier.padding(14.dp),
@@ -300,33 +301,49 @@ fun CountryTravelSheet(
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
-                        Column {
-                            Text("Offline FX Rates (to PKR)", style = MaterialTheme.typography.titleSmall)
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text("FX Rates (to PKR)", style = MaterialTheme.typography.titleSmall)
                             Text(
-                                text = "Includes ${settings.withholdingTaxPercent}% Filer WHT estimate",
+                                text = "${settings.lastFxSyncStatus} • ${settings.withholdingTaxPercent}% WHT",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
                         }
                         Row(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .clip(RoundedCornerShape(999.dp))
-                                .clickable(onClick = onResetFxRates)
-                                .padding(horizontal = 8.dp, vertical = 4.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            horizontalArrangement = Arrangement.spacedBy(2.dp)
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.Refresh,
-                                contentDescription = "Reset rates",
-                                tint = bachatColors.savingsAccent,
-                                modifier = Modifier.size(14.dp)
-                            )
+                            Row(
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(enabled = !isSyncingFx, onClick = onSyncLiveFxRates)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
+                                    .testTag("refresh_live_fx_button"),
+                                verticalAlignment = Alignment.CenterVertically,
+                                horizontalArrangement = Arrangement.spacedBy(4.dp)
+                            ) {
+                                Icon(
+                                    imageVector = Icons.Filled.Refresh,
+                                    contentDescription = "Fetch live rates",
+                                    tint = bachatColors.savingsAccent,
+                                    modifier = Modifier.size(14.dp)
+                                )
+                                Text(
+                                    text = if (isSyncingFx) "Syncing…" else "Live",
+                                    style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
+                                    color = bachatColors.savingsAccent
+                                )
+                            }
                             Text(
                                 text = "Reset",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = bachatColors.savingsAccent
+                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Medium),
+                                color = MaterialTheme.colorScheme.onSurfaceVariant,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(999.dp))
+                                    .clickable(onClick = onResetFxRates)
+                                    .padding(horizontal = 8.dp, vertical = 4.dp)
                             )
                         }
                     }
@@ -357,7 +374,7 @@ fun CountryTravelSheet(
                                 Box(
                                     modifier = Modifier
                                         .width(72.dp)
-                                        .clip(RoundedCornerShape(8.dp))
+                                        .clip(RoundedCornerShape(4.dp))
                                         .background(MaterialTheme.colorScheme.surfaceVariant)
                                         .padding(horizontal = 8.dp, vertical = 5.dp)
                                 ) {

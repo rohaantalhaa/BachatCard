@@ -7,6 +7,8 @@ import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.glance.GlanceId
 import androidx.glance.GlanceModifier
+import androidx.glance.Image
+import androidx.glance.ImageProvider
 import androidx.glance.action.clickable
 import androidx.glance.appwidget.GlanceAppWidget
 import androidx.glance.appwidget.GlanceAppWidgetReceiver
@@ -18,18 +20,22 @@ import androidx.glance.background
 import androidx.glance.layout.Alignment
 import androidx.glance.layout.Box
 import androidx.glance.layout.Column
+import androidx.glance.layout.ContentScale
 import androidx.glance.layout.Row
 import androidx.glance.layout.Spacer
 import androidx.glance.layout.fillMaxSize
 import androidx.glance.layout.fillMaxWidth
 import androidx.glance.layout.height
 import androidx.glance.layout.padding
+import androidx.glance.layout.size
+import androidx.glance.layout.width
 import androidx.glance.text.FontWeight
 import androidx.glance.text.Text
 import androidx.glance.text.TextStyle
 import androidx.glance.unit.ColorProvider
 import com.example.BachatCardApplication
 import com.example.MainActivity
+import com.example.R
 import com.example.domain.engine.CardRecommenderEngine
 import com.example.domain.model.OrderType
 import com.example.geofence.DealNotificationHelper
@@ -39,12 +45,14 @@ import kotlinx.coroutines.withContext
 import java.time.LocalDate
 
 private data class WidgetVerdictSnapshot(
-    val headerLabel: String,
+    val brandLabel: String,
+    val countryLabel: String,
     val merchantId: String,
     val merchantTitle: String,
     val verdictTitle: String,
     val badgeText: String,
-    val subtitle: String
+    val subtitle: String,
+    val isHighlightDeal: Boolean
 )
 
 class BachatVerdictWidget : GlanceAppWidget() {
@@ -59,92 +67,133 @@ class BachatVerdictWidget : GlanceAppWidget() {
             putExtra(DealNotificationHelper.EXTRA_MERCHANT_ID, snapshot.merchantId)
         }
 
-        val inkBlack = ColorProvider(Color(0xFF111214))
-        val paperWhite = ColorProvider(Color(0xFFFAFAFB))
-        val mutedSlate = ColorProvider(Color(0xFF6B7280))
-        val emerald = ColorProvider(Color(0xFF16A34A))
+        // Refined warm-white editorial palette matching the BachatCard app
+        val warmCanvas = ColorProvider(Color(0xFFFAF9F6))
+        val charcoalInk = ColorProvider(Color(0xFF111827))
+        val mutedSlate = ColorProvider(Color(0xFF5A626E))
+        val hairline = ColorProvider(Color(0xFFE2DFD6))
+        val forestEmerald = ColorProvider(Color(0xFF047857))
+        val emeraldTint = ColorProvider(Color(0xFFE6F2EE))
+        val neutralPillBg = ColorProvider(Color(0xFFF1EFEA))
 
         provideContent {
-            Column(
+            Box(
                 modifier = GlanceModifier
                     .fillMaxSize()
-                    .background(paperWhite)
-                    .cornerRadius(18.dp)
+                    .background(hairline)
+                    .cornerRadius(22.dp)
+                    .padding(1.dp)
                     .clickable(actionStartActivity(launchIntent))
-                    .padding(14.dp),
-                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = GlanceModifier.fillMaxWidth(),
-                    horizontalAlignment = Alignment.Horizontal.Start,
-                    verticalAlignment = Alignment.Vertical.CenterVertically
+                Column(
+                    modifier = GlanceModifier
+                        .fillMaxSize()
+                        .background(warmCanvas)
+                        .cornerRadius(21.dp)
+                        .padding(horizontal = 15.dp, vertical = 13.dp),
+                    verticalAlignment = Alignment.CenterVertically
                 ) {
+                    // Header row: Brand Icon + BachatCard label left, Discount badge pill right
+                    Row(
+                        modifier = GlanceModifier.fillMaxWidth(),
+                        horizontalAlignment = Alignment.Horizontal.Start,
+                        verticalAlignment = Alignment.Vertical.CenterVertically
+                    ) {
+                        Image(
+                            provider = ImageProvider(R.drawable.bachat_logo_mark),
+                            contentDescription = "BachatCard logo",
+                            contentScale = ContentScale.Crop,
+                            modifier = GlanceModifier
+                                .size(22.dp)
+                                .cornerRadius(6.dp)
+                        )
+                        Spacer(modifier = GlanceModifier.width(7.dp))
+                        Column {
+                            Text(
+                                text = snapshot.brandLabel,
+                                style = TextStyle(
+                                    color = charcoalInk,
+                                    fontSize = 11.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                            Text(
+                                text = snapshot.countryLabel,
+                                style = TextStyle(
+                                    color = mutedSlate,
+                                    fontSize = 9.sp,
+                                    fontWeight = FontWeight.Medium
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                        Spacer(modifier = GlanceModifier.defaultWeight())
+                        Box(
+                            modifier = GlanceModifier
+                                .background(if (snapshot.isHighlightDeal) emeraldTint else neutralPillBg)
+                                .cornerRadius(999.dp)
+                                .padding(horizontal = 9.dp, vertical = 4.dp)
+                        ) {
+                            Text(
+                                text = snapshot.badgeText,
+                                style = TextStyle(
+                                    color = if (snapshot.isHighlightDeal) forestEmerald else charcoalInk,
+                                    fontSize = 10.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                maxLines = 1
+                            )
+                        }
+                    }
+
+                    Spacer(modifier = GlanceModifier.height(10.dp))
+
+                    // Subtle editorial hairline divider
                     Box(
                         modifier = GlanceModifier
-                            .background(inkBlack)
-                            .cornerRadius(999.dp)
-                            .padding(horizontal = 10.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = snapshot.headerLabel,
-                            style = TextStyle(
-                                color = paperWhite,
-                                fontSize = 10.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
-                    Spacer(modifier = GlanceModifier.defaultWeight())
-                    Box(
-                        modifier = GlanceModifier
-                            .background(inkBlack)
-                            .cornerRadius(999.dp)
-                            .padding(horizontal = 9.dp, vertical = 4.dp)
-                    ) {
-                        Text(
-                            text = snapshot.badgeText,
-                            style = TextStyle(
-                                color = ColorProvider(Color(0xFFFFFFFF)),
-                                fontSize = 11.sp,
-                                fontWeight = FontWeight.Bold
-                            )
-                        )
-                    }
+                            .fillMaxWidth()
+                            .height(1.dp)
+                            .background(hairline)
+                    ) {}
+
+                    Spacer(modifier = GlanceModifier.height(9.dp))
+
+                    // Main Verdict Area
+                    Text(
+                        text = snapshot.merchantTitle,
+                        style = TextStyle(
+                            color = mutedSlate,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Medium
+                        ),
+                        maxLines = 1
+                    )
+
+                    Spacer(modifier = GlanceModifier.height(1.dp))
+
+                    Text(
+                        text = snapshot.verdictTitle,
+                        style = TextStyle(
+                            color = charcoalInk,
+                            fontSize = 16.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
+
+                    Spacer(modifier = GlanceModifier.height(3.dp))
+
+                    Text(
+                        text = snapshot.subtitle,
+                        style = TextStyle(
+                            color = forestEmerald,
+                            fontSize = 11.sp,
+                            fontWeight = FontWeight.Bold
+                        ),
+                        maxLines = 1
+                    )
                 }
-
-                Spacer(modifier = GlanceModifier.height(8.dp))
-
-                Text(
-                    text = snapshot.merchantTitle,
-                    style = TextStyle(
-                        color = mutedSlate,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    maxLines = 1
-                )
-
-                Text(
-                    text = snapshot.verdictTitle,
-                    style = TextStyle(
-                        color = inkBlack,
-                        fontSize = 15.sp,
-                        fontWeight = FontWeight.Bold
-                    ),
-                    maxLines = 1
-                )
-
-                Spacer(modifier = GlanceModifier.height(2.dp))
-
-                Text(
-                    text = snapshot.subtitle,
-                    style = TextStyle(
-                        color = emerald,
-                        fontSize = 11.sp,
-                        fontWeight = FontWeight.Medium
-                    ),
-                    maxLines = 1
-                )
             }
         }
     }
@@ -152,18 +201,22 @@ class BachatVerdictWidget : GlanceAppWidget() {
     private suspend fun buildSnapshot(context: Context): WidgetVerdictSnapshot {
         val app = context.applicationContext as? BachatCardApplication
             ?: return WidgetVerdictSnapshot(
-                headerLabel = "BACHATCARD",
+                brandLabel = "BachatCard",
+                countryLabel = "Pakistan • PKR",
                 merchantId = "kfc_gulberg_lhr",
-                merchantTitle = "KFC • Gulberg",
-                verdictTitle = "Tap for Best Card",
+                merchantTitle = "Your Best Card Today",
+                verdictTitle = "Tap to open Radar",
                 badgeText = "READY",
-                subtitle = "Open Radar for live verdict"
+                subtitle = "Compare local & FX offers",
+                isHighlightDeal = false
             )
 
         val repo = app.container.repository
         val settings = repo.preferences.getSettingsSnapshot()
         val cards = repo.getWalletCardsOnce()
+        val activeCards = cards.filter { it.isEnabled }
         val activeCountry = settings.activeCountry
+        val countryLabel = "${activeCountry.displayName} • ${activeCountry.currencyCode}"
         val merchants = repo.getMerchants().filter {
             it.countryCode.equals(activeCountry.code, ignoreCase = true)
         }.ifEmpty { repo.getMerchants() }
@@ -172,16 +225,32 @@ class BachatVerdictWidget : GlanceAppWidget() {
                 it.countryCode.equals("GLOBAL", ignoreCase = true)
         }
 
+        if (activeCards.isEmpty()) {
+            val topDeal = deals.maxByOrNull { it.discountPercent }
+            return WidgetVerdictSnapshot(
+                brandLabel = "BachatCard",
+                countryLabel = countryLabel,
+                merchantId = "",
+                merchantTitle = if (topDeal != null) "Up to ${topDeal.discountPercent}% off nearby" else settings.selectedCity,
+                verdictTitle = "Add Your Cards",
+                badgeText = "+ WALLET",
+                subtitle = "Tap to match deals to your wallet",
+                isHighlightDeal = false
+            )
+        }
+
         val coords = GeoUtils.cityFallbackCoordinates(settings.selectedCity)
         val nearest = merchants.firstOrNull { it.id == settings.lastDetectedMerchantId }
             ?: merchants.minByOrNull { GeoUtils.distanceMeters(coords.first, coords.second, it.latitude, it.longitude) }
             ?: return WidgetVerdictSnapshot(
-                headerLabel = "BACHATCARD • ${activeCountry.code}",
-                merchantId = "kfc_gulberg_lhr",
+                brandLabel = "BachatCard",
+                countryLabel = countryLabel,
+                merchantId = "",
                 merchantTitle = settings.selectedCity,
-                verdictTitle = "Add Wallet Cards",
-                badgeText = "${cards.size} CARDS",
-                subtitle = "Tap to compare bank deals"
+                verdictTitle = "Open Radar",
+                badgeText = "${activeCards.size} CARDS",
+                subtitle = "Tap to compare bank offers",
+                isHighlightDeal = false
             )
 
         val rec = CardRecommenderEngine.recommend(
@@ -199,30 +268,36 @@ class BachatVerdictWidget : GlanceAppWidget() {
         val better = rec.betterUnownedOptions.firstOrNull()
         return if (best != null && best.savedAmount > 0) {
             WidgetVerdictSnapshot(
-                headerLabel = "BACHATCARD • ${activeCountry.code}",
+                brandLabel = "BachatCard",
+                countryLabel = countryLabel,
                 merchantId = nearest.id,
                 merchantTitle = "${nearest.brandName} • ${nearest.city}",
-                verdictTitle = "Use ${best.card.shortTitle}",
+                verdictTitle = "Use ${best.card.bank} ${best.card.network}",
                 badgeText = "${best.deal.discountPercent}% OFF",
-                subtitle = "Saves ${DealNotificationHelper.formatMoney(best.savedAmount, activeCountry.currencyCode)} on 3k"
+                subtitle = "Saves ${DealNotificationHelper.formatMoney(best.savedAmount, activeCountry.currencyCode)} on 3k bill",
+                isHighlightDeal = true
             )
         } else if (better != null) {
             WidgetVerdictSnapshot(
-                headerLabel = "BACHATCARD • ${activeCountry.code}",
+                brandLabel = "BachatCard",
+                countryLabel = countryLabel,
                 merchantId = nearest.id,
                 merchantTitle = "${nearest.brandName} • ${nearest.city}",
                 verdictTitle = "Best: ${better.recommendedCardTitle}",
                 badgeText = "${better.deal.discountPercent}% OFF",
-                subtitle = "Tap to view deal or add card"
+                subtitle = "Unmatched deal — tap to view",
+                isHighlightDeal = true
             )
         } else {
             WidgetVerdictSnapshot(
-                headerLabel = "BACHATCARD • ${activeCountry.code}",
+                brandLabel = "BachatCard",
+                countryLabel = countryLabel,
                 merchantId = nearest.id,
                 merchantTitle = "${nearest.brandName} • ${nearest.city}",
                 verdictTitle = "Tap for Radar & FX",
-                badgeText = "${cards.count { it.isEnabled }} ACTIVE",
-                subtitle = "Ready for ${settings.selectedCity}"
+                badgeText = "${activeCards.size} ACTIVE",
+                subtitle = "Ready in ${settings.selectedCity}",
+                isHighlightDeal = false
             )
         }
     }

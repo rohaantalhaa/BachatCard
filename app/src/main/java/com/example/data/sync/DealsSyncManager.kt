@@ -64,7 +64,7 @@ class DealsSyncManager(
         val manifest = runCatching { manifestAdapter.fromJson(manifestJson) }.getOrNull()
             ?: return@withContext DealsSyncOutcome.OfflineFallback("Invalid manifest • kept local dataset")
 
-        val targetCountries = listOf(settings.homeCountryCode, settings.activeCountry.code)
+        val targetCountries = (listOf(settings.homeCountryCode, settings.activeCountry.code) + "GLOBAL")
             .map { it.uppercase() }
             .distinct()
 
@@ -80,7 +80,10 @@ class DealsSyncManager(
             val relativeUrl = remoteEntry.url.ifBlank { "deals_${cc.lowercase()}.json" }.trimStart('/')
             val rawDealsJson = fetchUrlText("$baseUrl$relativeUrl") ?: continue
 
-            if (remoteEntry.sha256.length == 64 && !verifySha256(rawDealsJson, remoteEntry.sha256)) {
+            val expectedSha = remoteEntry.sha256.trim()
+            val isHexSha256 = expectedSha.length == 64 &&
+                expectedSha.all { it in '0'..'9' || it in 'a'..'f' || it in 'A'..'F' }
+            if (!isHexSha256 || !verifySha256(rawDealsJson, expectedSha)) {
                 continue
             }
 
@@ -112,13 +115,14 @@ class DealsSyncManager(
             }
         }
 
+        val verifiedDate = manifest.generatedAt.take(10).takeIf { it.matches(Regex("""\d{4}-\d{2}-\d{2}""")) }
         val outcome = if (updatedCountries.isNotEmpty()) {
             val msg = "Synced ${updatedCountries.joinToString(", ")} • $newMatchedOffers new match"
-            repository.preferences.updateDealsSyncMetadata(msg)
+            repository.preferences.updateDealsSyncMetadata(msg, verifiedDate = verifiedDate)
             DealsSyncOutcome.Updated(updatedCountries, newMatchedOffers, msg)
         } else {
             val msg = "Up to date (${targetCountries.joinToString("/")})"
-            repository.preferences.updateDealsSyncMetadata(msg)
+            repository.preferences.updateDealsSyncMetadata(msg, verifiedDate = verifiedDate)
             DealsSyncOutcome.UpToDate(msg)
         }
         outcome

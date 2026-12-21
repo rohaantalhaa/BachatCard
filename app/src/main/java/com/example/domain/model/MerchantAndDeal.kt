@@ -58,6 +58,9 @@ data class WalletCard(
     val feeWaiverTargetPkr: Int = 0,
     val currentYearSpendPkr: Int = 0,
     val renewalMonth: String = "",
+    val loungeVisitsUsed: Int = 0,
+    val loungeVisitsTotal: Int = 0,
+    val lastRenewalResetYear: Int = 0,
     val createdAt: Long = System.currentTimeMillis()
 ) {
     val shortTitle: String
@@ -78,6 +81,12 @@ data class WalletCard(
     val feeWaiverProgress: Float
         get() = if (feeWaiverTargetPkr <= 0) 0f
         else (currentYearSpendPkr.toFloat() / feeWaiverTargetPkr.toFloat()).coerceIn(0f, 1f)
+
+    val hasLoungeCounter: Boolean
+        get() = loungeVisitsTotal > 0
+
+    val loungeVisitsRemaining: Int
+        get() = (loungeVisitsTotal - loungeVisitsUsed).coerceAtLeast(0)
 }
 
 data class SavingsRecord(

@@ -2,40 +2,63 @@ package com.example.ui.theme
 
 import androidx.compose.ui.graphics.Color
 
-// Monochrome Editorial + Sharp Fintech Accents (inspired by clean B&W card UI)
-val InkBlack = Color(0xFF111214)
-val InkCharcoal = Color(0xFF1E2229)
-val PureWhite = Color(0xFFFFFFFF)
+// Warm-White Editorial Canvas & Hairline Tokens (Light Primary)
+val EditorialPaperBg = Color(0xFFFAF9F6)
+val EditorialPureWhite = Color(0xFFFFFFFF)
+val EditorialPillSurface = Color(0xFFF2F1ED)
+val EditorialHairline = Color(0xFFD5D1C7)
+val EditorialWarmHairline = Color(0xFFDCD8CE)
 
-// Light Mode: Crisp editorial white & hairline neutral surfaces
-val WalletLightBg = Color(0xFFFAFAFB)
-val WalletLightSurface = Color(0xFFFFFFFF)
-val WalletLightSurfaceAlt = Color(0xFFF2F3F5)
-val WalletLightInk = Color(0xFF111214)
-val WalletLightMuted = Color(0xFF6B7280)
-val WalletLightDivider = Color(0xFFE4E6EB)
+val EditorialCharcoal = Color(0xFF111827)
+val EditorialSlateMuted = Color(0xFF5A626E)
+val EditorialSlateSubtle = Color(0xFF8C94A0)
 
-// Dark Mode: Sharp slate charcoal (high contrast, never muddy)
-val WalletDarkBg = Color(0xFF0E1116)
-val WalletDarkSurface = Color(0xFF161B22)
-val WalletDarkSurfaceAlt = Color(0xFF212730)
-val WalletDarkInk = Color(0xFFF3F4F6)
-val WalletDarkMuted = Color(0xFF9CA3AF)
-val WalletDarkDivider = Color(0xFF2B323D)
+// Single Refined Forest Emerald Accent
+val ForestEmerald = Color(0xFF047857)
+val ForestEmeraldDeep = Color(0xFF065F46)
+val ForestEmeraldWash = Color(0xFFECFDF5)
 
-// Micro-semantic accents for verified savings & better card tips
-val Emerald500 = Color(0xFF16A34A)
-val Emerald600 = Color(0xFF15803D)
-val Emerald100 = Color(0xFFE7F6EC)
-val Emerald900 = Color(0xFF064E3B)
-val Emerald300 = Color(0xFF4ADE80)
-val EmeraldDarkContainer = Color(0xFF0F2D1D)
+// Calm Warm Amber for missed unowned deal callouts
+val EditorialAmber = Color(0xFFB45309)
+val EditorialAmberWash = Color(0xFFFEF3C7)
+val EditorialAmberInk = Color(0xFF92400E)
 
-val Amber600 = Color(0xFFD97706)
-val Amber400 = Color(0xFFFBBF24)
-val Amber100 = Color(0xFFFEF6E6)
-val Amber900 = Color(0xFF5C3404)
-val AmberDarkContainer = Color(0xFF2E2009)
+// Dark Mode Companion Palette (Warm Obsidian + Luminous Emerald)
+val ObsidianBg = Color(0xFF111315)
+val ObsidianSurface = Color(0xFF181B1F)
+val ObsidianElevated = Color(0xFF202429)
+val ObsidianHairline = Color(0xFF2A2F36)
+val ObsidianInk = Color(0xFFF9FAFB)
+val ObsidianMuted = Color(0xFF9CA3AF)
+
+val DarkEmerald = Color(0xFF10B981)
+val DarkEmeraldWash = Color(0xFF0B2E24)
+val DarkEmeraldInk = Color(0xFF6EE7B7)
+
+// Category & Accent Mappings (restrained editorial tones)
+val CatDining = Color(0xFFB45309)
+val CatGrocery = Color(0xFF047857)
+val CatFuel = Color(0xFF0369A1)
+val CatCinema = Color(0xFF6D28D9)
+val CatHealth = Color(0xFF0F766E)
+val CatOnline = Color(0xFF1D4ED8)
+val CatTravel = Color(0xFF047857)
 
 val ErrorRedLight = Color(0xFFDC2626)
 val ErrorRedDark = Color(0xFFF87171)
+
+// Compatibility aliases referenced across existing bank/model files
+val OceanTealPrimary = ForestEmerald
+val OceanTealDark = ForestEmeraldDeep
+val CyanElectric = ForestEmerald
+val OceanMint = ForestEmerald
+val SolarGold = Color(0xFFD97706)
+val IndigoAccent = Color(0xFF4F46E5)
+val CobaltPrimary = ForestEmerald
+val CobaltPrimaryDark = ForestEmeraldDeep
+val CobaltWashLight = ForestEmeraldWash
+val MineralEmerald = ForestEmerald
+val SlateInk900 = EditorialCharcoal
+val OceanBlue600 = ForestEmerald
+val OceanBlue700 = ForestEmeraldDeep
+val SkyBlue500 = ForestEmerald

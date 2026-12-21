@@ -11,6 +11,7 @@ import androidx.activity.compose.setContent
 import androidx.activity.enableEdgeToEdge
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.animation.Crossfade
+import androidx.compose.foundation.background
 import androidx.compose.foundation.isSystemInDarkTheme
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.BoxWithConstraints
@@ -22,23 +23,28 @@ import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.safeDrawing
 import androidx.compose.foundation.layout.widthIn
 import androidx.compose.material.icons.Icons
-import androidx.compose.material.icons.filled.CreditCard
-import androidx.compose.material.icons.filled.Insights
-import androidx.compose.material.icons.filled.LocalOffer
-import androidx.compose.material.icons.filled.NearMe
-import androidx.compose.material.icons.outlined.CreditCard
-import androidx.compose.material.icons.outlined.Insights
-import androidx.compose.material.icons.outlined.LocalOffer
-import androidx.compose.material.icons.outlined.NearMe
+import androidx.compose.material.icons.filled.AccountBalanceWallet
+import androidx.compose.material.icons.filled.BarChart
+import androidx.compose.material.icons.filled.CardGiftcard
+import androidx.compose.material.icons.filled.Radar
+import androidx.compose.material.icons.outlined.AccountBalanceWallet
+import androidx.compose.material.icons.outlined.BarChart
+import androidx.compose.material.icons.outlined.CardGiftcard
+import androidx.compose.material.icons.outlined.Radar
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
 import androidx.compose.material3.MaterialTheme
+import androidx.compose.material3.ModalBottomSheet
 import androidx.compose.material3.NavigationRail
 import androidx.compose.material3.NavigationRailItem
 import androidx.compose.material3.Scaffold
 import androidx.compose.material3.SnackbarHost
 import androidx.compose.material3.SnackbarHostState
 import androidx.compose.material3.Text
+import androidx.compose.material3.TextButton
 import androidx.compose.runtime.Composable
+import androidx.compose.runtime.DisposableEffect
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
@@ -49,6 +55,9 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.platform.testTag
 import androidx.compose.ui.unit.dp
+import androidx.lifecycle.Lifecycle
+import androidx.lifecycle.LifecycleEventObserver
+import androidx.lifecycle.compose.LocalLifecycleOwner
 import androidx.lifecycle.compose.collectAsStateWithLifecycle
 import androidx.lifecycle.viewmodel.compose.viewModel
 import androidx.navigation.NavDestination.Companion.hierarchy
@@ -80,10 +89,10 @@ enum class BachatTab(
     val unselectedIcon: ImageVector,
     val testTag: String
 ) {
-    NEAR_ME("near_me", "Radar", "RADAR", Icons.Filled.NearMe, Icons.Outlined.NearMe, "tab_near_me"),
-    MY_CARDS("my_cards", "Wallet", "MY WALLET", Icons.Filled.CreditCard, Icons.Outlined.CreditCard, "tab_my_cards"),
-    DEALS("deals_explorer", "Offers", "OFFERS", Icons.Filled.LocalOffer, Icons.Outlined.LocalOffer, "tab_deals"),
-    SAVINGS("savings_alerts", "Progress", "PROGRESS", Icons.Filled.Insights, Icons.Outlined.Insights, "tab_savings")
+    NEAR_ME("near_me", "Radar", "RADAR", Icons.Filled.Radar, Icons.Outlined.Radar, "tab_near_me"),
+    MY_CARDS("my_cards", "Wallet", "WALLET", Icons.Filled.AccountBalanceWallet, Icons.Outlined.AccountBalanceWallet, "tab_my_cards"),
+    DEALS("deals_explorer", "Offers", "OFFERS", Icons.Filled.CardGiftcard, Icons.Outlined.CardGiftcard, "tab_deals"),
+    SAVINGS("savings_alerts", "Progress", "PROGRESS", Icons.Filled.BarChart, Icons.Outlined.BarChart, "tab_savings")
 }
 
 class MainActivity : ComponentActivity() {
@@ -100,7 +109,8 @@ class MainActivity : ComponentActivity() {
             appContext = applicationContext,
             repository = container.repository,
             geofenceManager = container.geofenceManager,
-            dealsSyncManager = container.dealsSyncManager
+            dealsSyncManager = container.dealsSyncManager,
+            liveFxRateManager = container.liveFxRateManager
         )
 
         setContent {
@@ -122,6 +132,37 @@ class MainActivity : ComponentActivity() {
                 AppThemeMode.DARK -> true
             }
 
+            val foregroundLocationLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestMultiplePermissions()
+            ) {
+                viewModel.enableLiveGpsCity()
+            }
+
+            val notificationPermissionLauncher = rememberLauncherForActivityResult(
+                contract = ActivityResultContracts.RequestPermission()
+            ) {
+                viewModel.refreshPermissionsAndCoordinates()
+            }
+
+            val lifecycleOwner = LocalLifecycleOwner.current
+            DisposableEffect(lifecycleOwner) {
+                val observer = LifecycleEventObserver { _, event ->
+                    if (event == Lifecycle.Event.ON_RESUME) {
+                        viewModel.refreshPermissionsAndCoordinates()
+                    }
+                }
+                lifecycleOwner.lifecycle.addObserver(observer)
+                onDispose { lifecycleOwner.lifecycle.removeObserver(observer) }
+            }
+
+            val introLocationLabel = when {
+                !uiState.hasAnyLocation -> uiState.effectiveCity
+                !uiState.isDeviceLocationEnabled -> "GPS Off"
+                uiState.hasGpsCityLock -> uiState.effectiveCity
+                uiState.isDetectingLocation -> "Detecting…"
+                else -> "Enable GPS"
+            }
+
             BachatCardTheme(darkTheme = darkTheme) {
                 Crossfade(
                     targetState = uiState.settings.hasSeenDiscaIntro,
@@ -129,7 +170,30 @@ class MainActivity : ComponentActivity() {
                 ) { seenIntro ->
                     if (!seenIntro && !uiState.isLoading) {
                         DiscaIntroScreen(
-                            onContinue = viewModel::completeDiscaIntro
+                            hasLocationPermission = uiState.hasAnyLocation && uiState.hasGpsCityLock,
+                            hasNotificationPermission = uiState.hasNotificationPermission,
+                            detectedCity = introLocationLabel,
+                            onRequestLocation = {
+                                foregroundLocationLauncher.launch(
+                                    arrayOf(
+                                        Manifest.permission.ACCESS_FINE_LOCATION,
+                                        Manifest.permission.ACCESS_COARSE_LOCATION
+                                    )
+                                )
+                            },
+                            onRequestNotifications = {
+                                if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+                                    notificationPermissionLauncher.launch(
+                                        Manifest.permission.POST_NOTIFICATIONS
+                                    )
+                                } else {
+                                    viewModel.setNotificationsEnabled(true)
+                                }
+                            },
+                            onContinue = {
+                                viewModel.refreshPermissionsAndCoordinates()
+                                viewModel.completeDiscaIntro()
+                            }
                         )
                     } else {
                         BachatRootShell(
@@ -155,6 +219,7 @@ class MainActivity : ComponentActivity() {
     }
 }
 
+@OptIn(ExperimentalMaterial3Api::class)
 @SuppressLint("UnusedBoxWithConstraintsScope")
 @Composable
 private fun BachatRootShell(
@@ -167,6 +232,7 @@ private fun BachatRootShell(
     val currentDestination = navBackStackEntry?.destination
     val snackbarHostState = remember { SnackbarHostState() }
     var showCountryTravelSheet by remember { mutableStateOf(false) }
+    var showDiscaQuickSheet by remember { mutableStateOf(false) }
 
     val activeTab = BachatTab.entries.firstOrNull { tab ->
         currentDestination?.hierarchy?.any { it.route == tab.route } == true
@@ -193,7 +259,7 @@ private fun BachatRootShell(
     val foregroundLocationLauncher = rememberLauncherForActivityResult(
         contract = ActivityResultContracts.RequestMultiplePermissions()
     ) {
-        viewModel.refreshPermissionsAndCoordinates()
+        viewModel.enableLiveGpsCity()
     }
 
     val backgroundLocationLauncher = rememberLauncherForActivityResult(
@@ -218,12 +284,26 @@ private fun BachatRootShell(
         }
     }
 
-    BoxWithConstraints(modifier = Modifier.fillMaxSize()) {
+    val bachatColors = com.example.ui.theme.LocalBachatColors.current
+
+    BoxWithConstraints(
+        modifier = Modifier
+            .fillMaxSize()
+            .background(
+                androidx.compose.ui.graphics.Brush.verticalGradient(
+                    colors = listOf(
+                        bachatColors.canvasTop,
+                        bachatColors.canvasMid,
+                        bachatColors.canvasBottom
+                    )
+                )
+            )
+    ) {
         val useRail = maxWidth >= 600.dp
 
         Scaffold(
             modifier = Modifier.fillMaxSize(),
-            containerColor = MaterialTheme.colorScheme.background,
+            containerColor = androidx.compose.ui.graphics.Color.Transparent,
             contentWindowInsets = WindowInsets.safeDrawing,
             snackbarHost = { SnackbarHost(hostState = snackbarHostState) },
             bottomBar = {
@@ -276,14 +356,17 @@ private fun BachatRootShell(
                     ) {
                         EditorialTopBar(
                             capsuleTitle = activeTab.capsuleTitle,
+                            locationLabel = uiState.effectiveCity,
+                            isLiveGps = uiState.hasAnyLocation && uiState.settings.useLiveGpsCity,
                             activeCountry = uiState.settings.activeCountry,
                             travelModeEnabled = uiState.settings.travelModeEnabled,
-                            isDarkTheme = isDarkTheme,
-                            onAvatarClick = viewModel::reopenDiscaIntro,
+                            hasUnreadOffers = uiState.newOffersForYou.isNotEmpty(),
+                            onAvatarClick = { showDiscaQuickSheet = true },
                             onCapsuleClick = { showCountryTravelSheet = true },
-                            onCountryClick = { showCountryTravelSheet = true },
-                            onToggleTheme = { viewModel.toggleQuickTheme(isDarkTheme) },
-                            modifier = Modifier.padding(horizontal = 16.dp, vertical = 6.dp)
+                            onNotificationsClick = {
+                                viewModel.checkAndNotifyNewOffers()
+                                navigateToTab(BachatTab.SAVINGS)
+                            }
                         )
 
                         NavHost(
@@ -301,9 +384,6 @@ private fun BachatRootShell(
                                     onOnlineAmountChange = viewModel::updateOnlineAmount,
                                     onOnlineCurrencyChange = viewModel::setOnlineCurrency,
                                     onLogFxSavings = viewModel::logFxCardSavings,
-                                    onSimulateBrand = { brandId ->
-                                        viewModel.simulateArrivalAtBrand(brandId)
-                                    },
                                     onSelectMerchant = viewModel::selectMerchantById,
                                     onBillAmountChange = viewModel::updateBillAmount,
                                     onSplitCountChange = viewModel::setSplitCount,
@@ -312,7 +392,51 @@ private fun BachatRootShell(
                                     onDayOfWeekChange = viewModel::setDayOfWeek,
                                     onLogSavings = viewModel::logBestSavings,
                                     onQuickAddCard = viewModel::quickAddSuggestedCard,
-                                    onNavigateToCards = { navigateToTab(BachatTab.MY_CARDS) },
+                                    onNavigateToCards = { navigateToTab(BachatTab.MY_CARDS) }
+                                )
+                            }
+
+                            composable(BachatTab.MY_CARDS.route) {
+                                MyCardsScreen(
+                                    uiState = uiState,
+                                    onSaveCard = viewModel::saveWalletCard,
+                                    onDeleteCard = viewModel::deleteWalletCard,
+                                    onToggleCardEnabled = viewModel::toggleWalletCardEnabled,
+                                    onOpenDealsForBank = { bank ->
+                                        viewModel.updateExplorerFilters { it.copy(selectedBank = bank) }
+                                        navigateToTab(BachatTab.DEALS)
+                                    },
+                                    onUpdateLoungeVisits = viewModel::updateLoungeVisits,
+                                    onLogSmsSpend = viewModel::logSmsSpendAndSavings
+                                )
+                            }
+
+                            composable(BachatTab.DEALS.route) {
+                                DealsExplorerScreen(
+                                    uiState = uiState,
+                                    onUpdateFilters = viewModel::updateExplorerFilters,
+                                    onTryMerchantOnNearMe = { brandId ->
+                                        viewModel.openMerchantByBrand(brandId)
+                                        navigateToTab(BachatTab.NEAR_ME)
+                                    },
+                                    onCheckNewOffers = viewModel::checkAndNotifyNewOffers
+                                )
+                            }
+
+                            composable(BachatTab.SAVINGS.route) {
+                                SavingsAlertsScreen(
+                                    uiState = uiState,
+                                    onOpenCountryTravelSheet = { showCountryTravelSheet = true },
+                                    onToggleTravelMode = viewModel::setTravelModeEnabled,
+                                    onSyncCdnNow = viewModel::syncDealsFromCdnNow,
+                                    onUpdateCdnBaseUrl = viewModel::updateCdnBaseUrl,
+                                    onLogTripExpense = viewModel::logTripExpense,
+                                    onCheckNewOffers = viewModel::checkAndNotifyNewOffers,
+                                    onSendTestNotification = viewModel::sendTestNotification,
+                                    onSimulateBrand = { brandId ->
+                                        viewModel.simulateArrivalAtBrand(brandId)
+                                        navigateToTab(BachatTab.NEAR_ME)
+                                    },
                                     onRequestForegroundLocation = {
                                         foregroundLocationLauncher.launch(
                                             arrayOf(
@@ -335,53 +459,23 @@ private fun BachatRootShell(
                                             )
                                         }
                                     },
-                                    onSyncGeofences = viewModel::syncGeofencesNow
-                                )
-                            }
-
-                            composable(BachatTab.MY_CARDS.route) {
-                                MyCardsScreen(
-                                    uiState = uiState,
-                                    onSaveCard = viewModel::saveWalletCard,
-                                    onDeleteCard = viewModel::deleteWalletCard,
-                                    onToggleCardEnabled = viewModel::toggleWalletCardEnabled,
-                                    onOpenDealsForBank = { bank ->
-                                        viewModel.updateExplorerFilters { it.copy(selectedBank = bank) }
-                                        navigateToTab(BachatTab.DEALS)
-                                    }
-                                )
-                            }
-
-                            composable(BachatTab.DEALS.route) {
-                                DealsExplorerScreen(
-                                    uiState = uiState,
-                                    onUpdateFilters = viewModel::updateExplorerFilters,
-                                    onTryMerchantOnNearMe = { brandId ->
-                                        viewModel.openMerchantByBrand(brandId)
-                                        navigateToTab(BachatTab.NEAR_ME)
-                                    },
-                                    onCheckNewOffers = viewModel::checkAndNotifyNewOffers
-                                )
-                            }
-
-                            composable(BachatTab.SAVINGS.route) {
-                                SavingsAlertsScreen(
-                                    uiState = uiState,
-                                    onOpenCountryTravelSheet = { showCountryTravelSheet = true },
-                                    onSyncCdnNow = viewModel::syncDealsFromCdnNow,
-                                    onUpdateCdnBaseUrl = viewModel::updateCdnBaseUrl,
-                                    onLogTripExpense = viewModel::logTripExpense,
-                                    onCheckNewOffers = viewModel::checkAndNotifyNewOffers,
-                                    onSendTestNotification = viewModel::sendTestNotification,
+                                    onEnableLiveGpsCity = viewModel::enableLiveGpsCity,
                                     onSyncGeofences = viewModel::syncGeofencesNow,
                                     onClearCooldowns = viewModel::clearCooldowns,
                                     onNotificationsToggle = viewModel::setNotificationsEnabled,
                                     onDwellMinutesChange = viewModel::setDwellMinutes,
                                     onToggleCategory = viewModel::toggleAlertCategory,
                                     onQuietHoursToggle = viewModel::setQuietHoursEnabled,
-                                    onCityChange = viewModel::setSelectedCity,
+                                    onCityChange = { city -> viewModel.setSelectedCity(city, manualOverride = true) },
                                     onThemeModeChange = viewModel::setThemeMode,
-                                    onDeleteSavingsRecord = viewModel::deleteSavingsRecord
+                                    onDeleteSavingsRecord = viewModel::deleteSavingsRecord,
+                                    onLogSmsSpend = viewModel::logSmsSpendAndSavings,
+                                    onRenewalRemindersToggle = viewModel::setRenewalRemindersEnabled,
+                                    onWeekendDigestToggle = viewModel::setWeekendDigestEnabled,
+                                    onPreviewRenewalReminder = viewModel::previewRenewalReminder,
+                                    onPreviewWeekendDigest = viewModel::previewWeekendDigest,
+                                    onExportBackupJson = viewModel::exportBackupJson,
+                                    onRestoreBackupJson = viewModel::restoreBackupJson
                                 )
                             }
                         }
@@ -401,7 +495,84 @@ private fun BachatRootShell(
             onToggleAutoDetect = viewModel::setAutoDetectLocation,
             onSimulateGpsArrival = viewModel::simulateGpsCountryPrompt,
             onUpdateFxRate = viewModel::updateFxRate,
-            onResetFxRates = viewModel::resetFxRates
+            onResetFxRates = viewModel::resetFxRates,
+            isSyncingFx = uiState.isSyncingFx,
+            onSyncLiveFxRates = viewModel::syncLiveFxRatesNow
         )
+    }
+
+    if (showDiscaQuickSheet) {
+        ModalBottomSheet(
+            onDismissRequest = { showDiscaQuickSheet = false },
+            containerColor = MaterialTheme.colorScheme.surface
+        ) {
+            Column(
+                modifier = Modifier
+                    .padding(horizontal = 24.dp, vertical = 12.dp)
+                    .padding(bottom = 24.dp),
+                verticalArrangement = androidx.compose.foundation.layout.Arrangement.spacedBy(12.dp)
+            ) {
+                Text(
+                    text = "Disca Companion",
+                    style = MaterialTheme.typography.titleLarge,
+                    color = MaterialTheme.colorScheme.onSurface
+                )
+                val gpsStatusSuffix = when {
+                    !uiState.hasAnyLocation -> "Manual (Tap to allow GPS)"
+                    !uiState.isDeviceLocationEnabled -> "Phone GPS is Off"
+                    uiState.hasGpsCityLock -> "Live GPS"
+                    uiState.isDetectingLocation -> "Detecting GPS…"
+                    else -> "Fallback • Waiting for GPS"
+                }
+                Text(
+                    text = "Active City: ${uiState.effectiveLocationLabel} ($gpsStatusSuffix) • ${uiState.filteredDeals.size} local deals ready.",
+                    style = MaterialTheme.typography.bodyMedium,
+                    color = MaterialTheme.colorScheme.onSurfaceVariant
+                )
+                HorizontalDivider(color = bachatColors.cardBorder)
+                TextButton(
+                    onClick = {
+                        showDiscaQuickSheet = false
+                        if (!uiState.hasAnyLocation) {
+                            foregroundLocationLauncher.launch(
+                                arrayOf(
+                                    Manifest.permission.ACCESS_FINE_LOCATION,
+                                    Manifest.permission.ACCESS_COARSE_LOCATION
+                                )
+                            )
+                        } else {
+                            viewModel.enableLiveGpsCity()
+                        }
+                    }
+                ) {
+                    Text("Detect My City Now")
+                }
+                TextButton(
+                    onClick = {
+                        showDiscaQuickSheet = false
+                        navigateToTab(BachatTab.DEALS)
+                    }
+                ) {
+                    Text("Search All Bank Offers")
+                }
+                TextButton(
+                    onClick = {
+                        showDiscaQuickSheet = false
+                        viewModel.setRadarMode(com.example.ui.RadarMode.ONLINE_FX)
+                        navigateToTab(BachatTab.NEAR_ME)
+                    }
+                ) {
+                    Text("Open Online & FX Card Calculator")
+                }
+                TextButton(
+                    onClick = {
+                        showDiscaQuickSheet = false
+                        viewModel.reopenDiscaIntro()
+                    }
+                ) {
+                    Text("Replay Disca Intro & GPS Setup")
+                }
+            }
+        }
     }
 }

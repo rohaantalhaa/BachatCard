@@ -9,6 +9,8 @@ import com.example.data.local.UserSettings
 import com.example.data.repository.BachatRepository
 import com.example.data.sync.DealsSyncManager
 import com.example.data.sync.DealsSyncOutcome
+import com.example.data.sync.FxSyncOutcome
+import com.example.data.sync.LiveFxRateManager
 import com.example.domain.engine.CardRecommenderEngine
 import com.example.domain.engine.FxRecommendationResult
 import com.example.domain.engine.RecommendationResult
@@ -51,12 +53,14 @@ data class NearbyMerchantPreview(
     val merchant: MerchantLocation,
     val distanceLabel: String,
     val bestWalletDiscountPercent: Int,
-    val bestWalletCardTitle: String?
+    val bestWalletCardTitle: String?,
+    val bestMarketDiscountPercent: Int = 0
 )
 
 data class ExplorerFilters(
     val searchQuery: String = "",
     val onlyMyWallet: Boolean = false,
+    val showAllCities: Boolean = false,
     val selectedBank: String? = null,
     val selectedCategory: String? = null,
     val selectedCity: String? = null,
@@ -71,6 +75,9 @@ data class NearMeControls(
     val orderType: OrderType = OrderType.DINE_IN,
     val dayOfWeek: DayOfWeek = LocalDate.now().dayOfWeek,
     val userCoordinates: Pair<Double, Double>? = null,
+    val userCoordinatesCountryCode: String? = null,
+    val detectedCity: String? = null,
+    val detectedAreaLabel: String? = null,
     val selectedOnlineBrandId: String = "netflix",
     val onlineAmountText: String = "15",
     val onlineCurrencyCode: String = "USD"
@@ -92,8 +99,10 @@ data class BachatUiState(
     val cardTopDealsById: Map<Long, List<BankDeal>> = emptyMap(),
     val settings: UserSettings = UserSettings(),
     val nearMeControls: NearMeControls = NearMeControls(),
+    val effectiveCity: String = "Lahore",
+    val effectiveLocationLabel: String = "Lahore",
     val activeMerchant: MerchantLocation? = null,
-    val activeDistanceLabel: String = "180 m away",
+    val activeDistanceLabel: String = "Nearby",
     val nearbyMerchants: List<NearbyMerchantPreview> = emptyList(),
     val allMerchantPreviews: List<NearbyMerchantPreview> = emptyList(),
     val recommendation: RecommendationResult? = null,
@@ -104,24 +113,44 @@ data class BachatUiState(
     val explorerFilters: ExplorerFilters = ExplorerFilters(),
     val filteredDeals: List<BankDeal> = emptyList(),
     val isSyncingDeals: Boolean = false,
+    val isSyncingFx: Boolean = false,
     val hasFineLocation: Boolean = false,
+    val hasAnyLocation: Boolean = false,
     val hasBackgroundLocation: Boolean = false,
-    val hasNotificationPermission: Boolean = false
+    val hasNotificationPermission: Boolean = false,
+    val isDeviceLocationEnabled: Boolean = true,
+    val isDetectingLocation: Boolean = false,
+    val hasGpsCityLock: Boolean = false
+)
+
+private data class PermSnapshot(
+    val fine: Boolean = false,
+    val anyLoc: Boolean = false,
+    val background: Boolean = false,
+    val notifications: Boolean = false,
+    val deviceLocationOn: Boolean = true,
+    val detecting: Boolean = false
 )
 
 class BachatViewModel(
     private val appContext: Context,
     private val repository: BachatRepository,
     private val geofenceManager: GeofenceManager,
-    private val dealsSyncManager: DealsSyncManager? = null
+    private val dealsSyncManager: DealsSyncManager? = null,
+    private val liveFxRateManager: LiveFxRateManager? = null
 ) : ViewModel() {
 
     private val merchantsFlow = MutableStateFlow<List<MerchantLocation>>(emptyList())
     private val dealsFlow = MutableStateFlow<List<BankDeal>>(emptyList())
     private val nearMeControlsFlow = MutableStateFlow(NearMeControls())
     private val explorerFiltersFlow = MutableStateFlow(ExplorerFilters())
-    private val permissionsFlow = MutableStateFlow(Triple(false, false, false))
+    private val permissionsFlow = MutableStateFlow(PermSnapshot())
     private val isSyncingDealsFlow = MutableStateFlow(false)
+    private val isSyncingFxFlow = MutableStateFlow(false)
+    private var locationUpdatesJob: kotlinx.coroutines.Job? = null
+    private var lastSyncedCoords: Pair<Double, Double>? = null
+    private var hasWarnedLocationOff: Boolean = false
+    private var lastCountryMismatchKey: String? = null
 
     private val _events = MutableSharedFlow<String>()
     val events = _events.asSharedFlow()
@@ -136,7 +165,8 @@ class BachatViewModel(
         nearMeControlsFlow,
         explorerFiltersFlow,
         permissionsFlow,
-        isSyncingDealsFlow
+        isSyncingDealsFlow,
+        isSyncingFxFlow
     ) { values ->
         @Suppress("UNCHECKED_CAST")
         val walletCards = values[0] as List<WalletCard>
@@ -150,21 +180,50 @@ class BachatViewModel(
         val allDeals = values[5] as List<BankDeal>
         val controls = values[6] as NearMeControls
         val filters = values[7] as ExplorerFilters
-        @Suppress("UNCHECKED_CAST")
-        val perms = values[8] as Triple<Boolean, Boolean, Boolean>
+        val perms = values[8] as PermSnapshot
         val isSyncingDeals = values[9] as Boolean
+        val isSyncingFx = values[10] as Boolean
 
         val activeCountry = settings.activeCountry
+        val effectiveCity = when {
+            activeCountry != AppCountry.PAKISTAN -> settings.selectedCity
+            settings.useLiveGpsCity && !controls.detectedCity.isNullOrBlank() -> controls.detectedCity
+            else -> settings.selectedCity
+        }
+        val effectiveLocationLabel = when {
+            activeCountry != AppCountry.PAKISTAN -> activeCountry.displayName
+            settings.useLiveGpsCity && !controls.detectedAreaLabel.isNullOrBlank() -> controls.detectedAreaLabel
+            else -> effectiveCity
+        }
+
         val countryMerchants = allMerchants.filter {
             it.countryCode.equals(activeCountry.code, ignoreCase = true)
-        }.ifEmpty { allMerchants }
+        }
 
         val countryDeals = allDeals.filter {
             it.countryCode.equals(activeCountry.code, ignoreCase = true) ||
                 it.countryCode.equals("GLOBAL", ignoreCase = true)
         }
 
-        val coords = controls.userCoordinates ?: GeoUtils.cityFallbackCoordinates(settings.selectedCity)
+        val recommendationCityScope = if (activeCountry == AppCountry.PAKISTAN) effectiveCity else "All"
+        val radarCityDeals = if (activeCountry == AppCountry.PAKISTAN) {
+            countryDeals.filter { CardRecommenderEngine.isDealValidInCity(it, effectiveCity) }
+        } else {
+            countryDeals
+        }
+        val cityDeals = if (activeCountry == AppCountry.PAKISTAN && !filters.showAllCities) {
+            radarCityDeals
+        } else {
+            countryDeals
+        }
+
+        val coordsBelongToActiveCountry = controls.userCoordinates != null &&
+            controls.userCoordinatesCountryCode.equals(activeCountry.code, ignoreCase = true)
+        val coords = if (coordsBelongToActiveCountry) {
+            controls.userCoordinates!!
+        } else {
+            GeoUtils.cityFallbackCoordinates(effectiveCity)
+        }
         val sortedWithDist = countryMerchants.map { merchant ->
             val dist = GeoUtils.distanceMeters(
                 coords.first,
@@ -173,37 +232,67 @@ class BachatViewModel(
                 merchant.longitude
             )
             merchant to dist
-        }.sortedBy { it.second }
+        }.sortedWith(
+            compareByDescending<Pair<MerchantLocation, Double>> { (m, _) ->
+                activeCountry != AppCountry.PAKISTAN || m.city.equals(effectiveCity, ignoreCase = true)
+            }.thenBy { it.second }
+        )
 
-        val targetId = controls.activeMerchantId ?: settings.lastDetectedMerchantId
-        val activePair = sortedWithDist.firstOrNull { it.first.id == targetId }
-            ?: sortedWithDist.firstOrNull()
+        val distByMerchantId = sortedWithDist.associate { (m, d) -> m.id to d }
 
+        val explicitChoice = controls.activeMerchantId?.let { id ->
+            sortedWithDist.firstOrNull { it.first.id == id }
+        }
+        val savedChoiceIfNearby = if (explicitChoice == null && settings.lastDetectedMerchantId.isNotBlank()) {
+            sortedWithDist.firstOrNull { (m, dist) ->
+                m.id == settings.lastDetectedMerchantId &&
+                    (m.city.equals(effectiveCity, ignoreCase = true) || dist <= 25_000.0)
+            }
+        } else null
+
+        val activePair = explicitChoice ?: savedChoiceIfNearby ?: sortedWithDist.firstOrNull()
         val activeMerchant = activePair?.first
-        val activeDistLabel = activePair?.let { GeoUtils.formatDistance(it.second) } ?: "Nearby"
+        val activeDistLabel = activePair?.let { (m, d) ->
+            // Blank when >100km so NearMeScreen's spotMetaLine ("Category • City") does not duplicate city or show bogus distance
+            GeoUtils.formatDistance(d, fallbackCity = "")
+        } ?: ""
 
         val billInput = controls.billAmountText.toIntOrNull()?.coerceAtLeast(0) ?: 0
         val recommendation = activeMerchant?.let { merchant ->
             CardRecommenderEngine.recommend(
                 merchantBrandId = merchant.brandId,
                 ownedCards = walletCards,
-                allDeals = countryDeals,
+                allDeals = radarCityDeals,
                 billAmountPkr = billInput,
                 dayOfWeek = controls.dayOfWeek,
                 orderType = controls.orderType,
-                city = if (activeCountry == AppCountry.PAKISTAN) settings.selectedCity else "All",
+                city = recommendationCityScope,
                 countryCode = activeCountry.code
             )
         }
 
         val activeCards = walletCards.filter { it.isEnabled }
+        val activeDayCode = controls.dayOfWeek.name.take(3)
         val previews = sortedWithDist.map { (merchant, dist) ->
-            val bestDealForMerchant = countryDeals
-                .filter { d ->
-                    d.merchantId.equals(merchant.brandId, ignoreCase = true) &&
-                        activeCards.any { CardRecommenderEngine.isCardEligibleForDeal(it, d) }
-                }
-                .maxByOrNull { it.discountPercent }
+            val merchantDeals = radarCityDeals.filter { d ->
+                d.merchantId.equals(merchant.brandId, ignoreCase = true) &&
+                    CardRecommenderEngine.isDealValidInCity(d, recommendationCityScope) &&
+                    (d.validDays.isEmpty() || d.validDays.any { it.equals(activeDayCode, ignoreCase = true) }) &&
+                    (d.orderTypes.isEmpty() || d.orderTypes.any { it.equals(controls.orderType.displayName, ignoreCase = true) })
+            }
+            val effectiveBill = billInput.takeIf { it > 0 } ?: 3000
+            val bestDealForMerchant = merchantDeals
+                .filter { d -> activeCards.any { CardRecommenderEngine.isCardEligibleForDeal(it, d) } }
+                .maxWithOrNull(
+                    compareBy<BankDeal> {
+                        CardRecommenderEngine.calculateExactSavingsAmount(effectiveBill, it)
+                    }.thenBy { it.discountPercent }
+                )
+            val bestMarketDeal = merchantDeals.maxWithOrNull(
+                compareBy<BankDeal> {
+                    CardRecommenderEngine.calculateExactSavingsAmount(effectiveBill, it)
+                }.thenBy { it.discountPercent }
+            )
 
             val matchingCard = bestDealForMerchant?.let { d ->
                 activeCards.firstOrNull { CardRecommenderEngine.isCardEligibleForDeal(it, d) }
@@ -211,9 +300,10 @@ class BachatViewModel(
 
             NearbyMerchantPreview(
                 merchant = merchant,
-                distanceLabel = GeoUtils.formatDistance(dist),
+                distanceLabel = GeoUtils.formatDistance(dist, fallbackCity = merchant.city),
                 bestWalletDiscountPercent = bestDealForMerchant?.discountPercent ?: 0,
-                bestWalletCardTitle = matchingCard?.shortTitle
+                bestWalletCardTitle = matchingCard?.shortTitle,
+                bestMarketDiscountPercent = bestMarketDeal?.discountPercent ?: 0
             )
         }
 
@@ -229,7 +319,8 @@ class BachatViewModel(
                 rateToPkr = settings.rateToPkr(activeCountry.currencyCode),
                 whtPercent = settings.withholdingTaxPercent,
                 dayOfWeek = controls.dayOfWeek,
-                city = "All"
+                city = "All",
+                fxRatesToPkr = settings.fxRatesToPkr
             )
         } else {
             null
@@ -247,23 +338,28 @@ class BachatViewModel(
             rateToPkr = settings.rateToPkr(onlineCurrency),
             whtPercent = settings.withholdingTaxPercent,
             dayOfWeek = controls.dayOfWeek,
-            city = "All"
+            city = recommendationCityScope,
+            fxRatesToPkr = settings.fxRatesToPkr
         )
 
-        // New Offers For You (matching user's wallet cards)
-        val newOffersForYou = countryDeals
+        // New Offers For You (matching user's wallet cards AND valid in current city)
+        val newOffersForYou = cityDeals
             .filter { it.isNew }
             .mapNotNull { deal ->
                 val matchCard = activeCards.firstOrNull { CardRecommenderEngine.isCardEligibleForDeal(it, deal) }
                     ?: walletCards.firstOrNull { CardRecommenderEngine.isCardEligibleForDeal(it, deal) }
                 matchCard?.let { NewOfferMatch(deal = deal, matchingCard = it) }
             }
-            .sortedByDescending { it.deal.discountPercent }
+            .sortedWith(
+                compareByDescending<NewOfferMatch> {
+                    !it.deal.cities.any { c -> c.equals("All", true) }
+                }.thenByDescending { it.deal.discountPercent }
+            )
 
         val travelChecklist = CardRecommenderEngine.buildTravelChecklist(walletCards)
 
         val cardTopDeals = walletCards.associate { card ->
-            val topDeals = allDeals
+            val topDeals = cityDeals
                 .filter { CardRecommenderEngine.isCardEligibleForDeal(card, it) }
                 .sortedByDescending { it.discountPercent }
                 .take(3)
@@ -283,7 +379,7 @@ class BachatViewModel(
 
         val topCardName = cardSavingsMap.maxByOrNull { it.value }?.key
 
-        val filteredDeals = filterDeals(countryDeals, filters, activeCards)
+        val filteredDeals = filterDeals(countryDeals, filters, activeCards, effectiveCity, activeCountry, billInput)
         val tripExpenses = savingsHistory.filter { it.isTripExpense }
         val totalTripSpendPkr = tripExpenses.sumOf { it.billAmountPkr }
         val totalTripFxSavedPkr = tripExpenses.sumOf { it.fxSavingsPkr }
@@ -304,9 +400,21 @@ class BachatViewModel(
             cardTopDealsById = cardTopDeals,
             settings = settings,
             nearMeControls = controls,
+            effectiveCity = effectiveCity,
+            effectiveLocationLabel = effectiveLocationLabel,
             activeMerchant = activeMerchant,
             activeDistanceLabel = activeDistLabel,
-            nearbyMerchants = previews.take(10),
+            nearbyMerchants = previews
+                .filter { preview ->
+                    val dist = distByMerchantId[preview.merchant.id] ?: Double.MAX_VALUE
+                    preview.merchant.city.equals(effectiveCity, ignoreCase = true) ||
+                        dist <= GeoUtils.MAX_NEARBY_DISTANCE_METERS
+                }
+                .ifEmpty {
+                    previews.filter { it.merchant.city.equals(effectiveCity, ignoreCase = true) }
+                }
+                .distinctBy { it.merchant.brandId.lowercase() }
+                .take(12),
             allMerchantPreviews = previews,
             recommendation = recommendation,
             fxComparisonResult = fxComparison,
@@ -316,9 +424,14 @@ class BachatViewModel(
             explorerFilters = filters,
             filteredDeals = filteredDeals,
             isSyncingDeals = isSyncingDeals,
-            hasFineLocation = perms.first,
-            hasBackgroundLocation = perms.second,
-            hasNotificationPermission = perms.third
+            isSyncingFx = isSyncingFx,
+            hasFineLocation = perms.fine,
+            hasAnyLocation = perms.anyLoc,
+            hasBackgroundLocation = perms.background,
+            hasNotificationPermission = perms.notifications,
+            isDeviceLocationEnabled = perms.deviceLocationOn,
+            isDetectingLocation = perms.detecting,
+            hasGpsCityLock = !controls.detectedCity.isNullOrBlank()
         )
     }.stateIn(
         scope = viewModelScope,
@@ -329,25 +442,159 @@ class BachatViewModel(
     init {
         viewModelScope.launch {
             repository.ensureStarterWalletSeeded()
+            repository.resetDueCardCycles()
+            BachatVerdictWidget.refreshAll(appContext)
             merchantsFlow.value = repository.getMerchants()
             dealsFlow.value = repository.getDeals()
             refreshPermissionsAndCoordinates()
+            liveFxRateManager?.syncLiveRates(force = false)
         }
     }
 
-    fun refreshPermissionsAndCoordinates() {
+    fun refreshPermissionsAndCoordinates(explicitRequest: Boolean = false) {
         val fine = geofenceManager.hasFineLocationPermission()
+        val anyLoc = geofenceManager.hasAnyLocationPermission()
         val bg = geofenceManager.hasBackgroundLocationPermission()
         val notif = DealNotificationHelper.hasNotificationPermission(appContext)
-        permissionsFlow.value = Triple(fine, bg, notif)
+        val deviceLocOn = geofenceManager.isDeviceLocationEnabled()
+        val willDetect = anyLoc && deviceLocOn && nearMeControlsFlow.value.detectedCity.isNullOrBlank()
+        permissionsFlow.value = PermSnapshot(
+            fine = fine,
+            anyLoc = anyLoc,
+            background = bg,
+            notifications = notif,
+            deviceLocationOn = deviceLocOn,
+            detecting = willDetect
+        )
 
         viewModelScope.launch {
             val settings = repository.preferences.getSettingsSnapshot()
-            val coords = geofenceManager.getLastKnownCoordinatesOrFallback(settings.selectedCity)
-            nearMeControlsFlow.value = nearMeControlsFlow.value.copy(userCoordinates = coords)
-            if (fine) {
-                geofenceManager.syncRollingWindowGeofences()
+            if (anyLoc && !deviceLocOn && settings.useLiveGpsCity && !hasWarnedLocationOff) {
+                hasWarnedLocationOff = true
+                _events.emit("Turn on phone Location (GPS) to detect your real city")
+            } else if (deviceLocOn) {
+                hasWarnedLocationOff = false
             }
+            val freshCoords = geofenceManager.getFreshCoordinatesOrNull()
+            if (freshCoords != null) {
+                applyResolvedCoordinates(
+                    lat = freshCoords.first,
+                    lon = freshCoords.second,
+                    forceSyncGeofence = fine,
+                    explicitRequest = explicitRequest
+                )
+            } else if (nearMeControlsFlow.value.userCoordinates == null) {
+                val fallbackCoords = GeoUtils.cityFallbackCoordinates(settings.selectedCity)
+                nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
+                    userCoordinates = fallbackCoords,
+                    userCoordinatesCountryCode = settings.activeCountry.code
+                )
+            }
+            permissionsFlow.value = permissionsFlow.value.copy(detecting = false)
+            if (anyLoc && (locationUpdatesJob == null || locationUpdatesJob?.isActive != true)) {
+                val minDist = if (nearMeControlsFlow.value.detectedCity.isNullOrBlank()) 25f else 250f
+                startLiveLocationObserver(minDist)
+            }
+        }
+    }
+
+    private fun startLiveLocationObserver(minDistanceMeters: Float = 50f) {
+        locationUpdatesJob?.cancel()
+        locationUpdatesJob = viewModelScope.launch {
+            geofenceManager.observeLocationUpdates(minDistanceMeters = minDistanceMeters).collect { loc ->
+                applyResolvedCoordinates(loc.latitude, loc.longitude, forceSyncGeofence = false)
+            }
+        }
+    }
+
+    internal suspend fun handleResolvedCityWithCountryGuard(
+        lat: Double,
+        lon: Double,
+        resolved: com.example.geofence.ResolvedCityInfo?,
+        explicitRequest: Boolean = false
+    ): Boolean {
+        val settings = repository.preferences.getSettingsSnapshot()
+        val activeCountryCode = settings.activeCountry.code
+        val resolvedCountry = resolved?.countryCode?.trim()?.uppercase()
+
+        if (GeoUtils.isOutsideActiveCountry(resolvedCountry, activeCountryCode)) {
+            if (settings.autoDetectLocation &&
+                AppCountry.entries.any { it.code.equals(resolvedCountry, ignoreCase = true) }
+            ) {
+                repository.preferences.setSimulatedGpsPromptCountry(resolvedCountry)
+            }
+
+            // Ensure UI coordinates remain anchored to the active country instead of foreign coords
+            val fallbackCoords = GeoUtils.cityFallbackCoordinates(settings.selectedCity)
+            nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
+                userCoordinates = fallbackCoords,
+                userCoordinatesCountryCode = activeCountryCode
+            )
+
+            val mismatchKey = "${resolved?.city}_${resolvedCountry}_${activeCountryCode}"
+            if (explicitRequest || lastCountryMismatchKey != mismatchKey) {
+                lastCountryMismatchKey = mismatchKey
+                val place = resolved?.city?.ifBlank { resolvedCountry } ?: resolvedCountry
+                _events.emit(
+                    "GPS detected in $place, $resolvedCountry — keeping ${settings.selectedCity} ($activeCountryCode). Switch country to use Travel Mode."
+                )
+            }
+            return false
+        }
+
+        lastCountryMismatchKey = null
+        val newCity = resolved?.city
+        val newArea = resolved?.areaLabel
+
+        val prevCity = nearMeControlsFlow.value.detectedCity ?: settings.selectedCity
+        val cityChanged = !newCity.isNullOrBlank() && !newCity.equals(prevCity, ignoreCase = true)
+
+        nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
+            userCoordinates = lat to lon,
+            userCoordinatesCountryCode = activeCountryCode,
+            detectedCity = newCity ?: nearMeControlsFlow.value.detectedCity,
+            detectedAreaLabel = newArea ?: nearMeControlsFlow.value.detectedAreaLabel,
+            activeMerchantId = if (cityChanged) null else nearMeControlsFlow.value.activeMerchantId
+        )
+
+        if (!newCity.isNullOrBlank() && settings.useLiveGpsCity && settings.activeCountry == AppCountry.PAKISTAN) {
+            if (!settings.selectedCity.equals(newCity, ignoreCase = true)) {
+                repository.preferences.setSelectedCity(newCity, manualOverride = false)
+                BachatVerdictWidget.refreshAll(appContext)
+            }
+        }
+        return true
+    }
+
+    private suspend fun applyResolvedCoordinates(
+        lat: Double,
+        lon: Double,
+        forceSyncGeofence: Boolean,
+        explicitRequest: Boolean = false
+    ) {
+        val resolved = geofenceManager.resolveCityFromCoordinates(lat, lon)
+        val prevCity = nearMeControlsFlow.value.detectedCity
+        val accepted = handleResolvedCityWithCountryGuard(lat, lon, resolved, explicitRequest)
+        if (!accepted) return
+
+        val cityChanged = !resolved?.city.isNullOrBlank() && !resolved?.city.equals(prevCity, ignoreCase = true)
+        val movedFar = lastSyncedCoords?.let { (pLat, pLon) ->
+            GeoUtils.distanceMeters(pLat, pLon, lat, lon) >= 1_000.0
+        } ?: true
+
+        if (geofenceManager.hasFineLocationPermission() && (forceSyncGeofence || movedFar || cityChanged)) {
+            lastSyncedCoords = lat to lon
+            geofenceManager.syncRollingWindowGeofences()
+        }
+    }
+
+    fun enableLiveGpsCity() {
+        hasWarnedLocationOff = false
+        lastCountryMismatchKey = null
+        viewModelScope.launch {
+            repository.preferences.setUseLiveGpsCity(true)
+            nearMeControlsFlow.value = nearMeControlsFlow.value.copy(activeMerchantId = null)
+            refreshPermissionsAndCoordinates(explicitRequest = true)
         }
     }
 
@@ -477,12 +724,17 @@ class BachatViewModel(
     fun simulateArrivalAtBrand(brandId: String, triggerNotification: Boolean = true) {
         viewModelScope.launch {
             val merchants = merchantsFlow.value
+            val state = uiState.value
             val settings = repository.preferences.getSettingsSnapshot()
             val activeCountry = settings.activeCountry
+            val cityScope = state.effectiveCity
             val targetMerchant = merchants.firstOrNull {
                 it.brandId.equals(brandId, ignoreCase = true) &&
                     it.countryCode.equals(activeCountry.code, ignoreCase = true) &&
-                    it.city.equals(settings.selectedCity, ignoreCase = true)
+                    it.city.equals(cityScope, ignoreCase = true)
+            } ?: merchants.firstOrNull {
+                it.brandId.equals(brandId, ignoreCase = true) &&
+                    it.countryCode.equals(activeCountry.code, ignoreCase = true)
             } ?: merchants.firstOrNull {
                 it.brandId.equals(brandId, ignoreCase = true)
             } ?: return@launch
@@ -502,7 +754,7 @@ class BachatViewModel(
                     billAmountPkr = billAmt,
                     dayOfWeek = nearMeControlsFlow.value.dayOfWeek,
                     orderType = nearMeControlsFlow.value.orderType,
-                    city = if (targetMerchant.countryCode == "PK") settings.selectedCity else "All",
+                    city = if (targetMerchant.countryCode == "PK") cityScope else "All",
                     countryCode = targetMerchant.countryCode
                 )
                 val posted = DealNotificationHelper.showMerchantDealNotification(
@@ -522,8 +774,9 @@ class BachatViewModel(
     }
 
     fun sendTestNotification() {
-        val activeCountry = uiState.value.settings.activeCountry
-        val sampleBrand = when (activeCountry) {
+        val state = uiState.value
+        val activeCountry = state.settings.activeCountry
+        val sampleBrand = state.activeMerchant?.brandId ?: when (activeCountry) {
             AppCountry.UAE -> "dubai_mall"
             AppCountry.SAUDI_ARABIA -> "al_baik"
             AppCountry.UK -> "tesco_uk"
@@ -757,11 +1010,10 @@ class BachatViewModel(
             val snapshot = repository.preferences.getSettingsSnapshot()
             val country = snapshot.activeCountry
             selectDefaultMerchantForCountry(country)
-            if (enabled) {
-                nearMeControlsFlow.value = nearMeControlsFlow.value.copy(billAmountText = "100")
-            } else {
-                nearMeControlsFlow.value = nearMeControlsFlow.value.copy(billAmountText = "3000")
-            }
+            nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
+                billAmountText = if (enabled) "100" else "3000",
+                onlineCurrencyCode = country.currencyCode
+            )
             _events.emit(
                 if (enabled) "Travel Mode ON • ${country.flagEmoji} ${country.displayName} (${country.currencyCode})"
                 else "Returned to Home (${country.displayName})"
@@ -777,7 +1029,8 @@ class BachatViewModel(
             val country = AppCountry.fromCode(countryCode)
             selectDefaultMerchantForCountry(country)
             nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
-                billAmountText = if (country.currencyCode == "PKR") "3000" else "100"
+                billAmountText = if (country.currencyCode == "PKR") "3000" else "100",
+                onlineCurrencyCode = country.currencyCode
             )
             _events.emit("Location set to ${country.flagEmoji} ${country.displayName} (${country.currencyCode})")
         }
@@ -820,10 +1073,34 @@ class BachatViewModel(
         }
     }
 
-    fun setSelectedCity(city: String) {
+    fun syncLiveFxRatesNow() {
+        val manager = liveFxRateManager ?: return
         viewModelScope.launch {
-            repository.preferences.setSelectedCity(city)
-            refreshPermissionsAndCoordinates()
+            isSyncingFxFlow.value = true
+            val outcome = manager.syncLiveRates(force = true)
+            isSyncingFxFlow.value = false
+            when (outcome) {
+                is FxSyncOutcome.Updated -> _events.emit(outcome.message)
+                is FxSyncOutcome.OfflineFallback -> _events.emit(outcome.reason)
+            }
+        }
+    }
+
+    fun setSelectedCity(city: String, manualOverride: Boolean = true) {
+        viewModelScope.launch {
+            val settings = repository.preferences.getSettingsSnapshot()
+            repository.preferences.setSelectedCity(city, manualOverride = manualOverride)
+            val fallbackCoords = GeoUtils.cityFallbackCoordinates(city)
+            nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
+                activeMerchantId = null,
+                userCoordinates = if (manualOverride) fallbackCoords else nearMeControlsFlow.value.userCoordinates,
+                userCoordinatesCountryCode = if (manualOverride) settings.activeCountry.code else nearMeControlsFlow.value.userCoordinatesCountryCode
+            )
+            if (!manualOverride) {
+                refreshPermissionsAndCoordinates()
+            } else {
+                BachatVerdictWidget.refreshAll(appContext)
+            }
         }
     }
 
@@ -882,12 +1159,99 @@ class BachatViewModel(
         }
     }
 
+    fun updateLoungeVisits(cardId: Long, newUsedCount: Int) {
+        viewModelScope.launch {
+            repository.updateLoungeVisitsUsed(cardId, newUsedCount.coerceAtLeast(0))
+        }
+    }
+
+    fun logSmsSpendAndSavings(
+        merchantName: String,
+        amountPkr: Int,
+        savedPkr: Int,
+        discountPercent: Int,
+        card: WalletCard?
+    ) {
+        viewModelScope.launch {
+            if (card != null && amountPkr > 0) {
+                repository.incrementCardSpend(card.id, amountPkr)
+            }
+            repository.logSavings(
+                SavingsRecord(
+                    merchantId = merchantName.lowercase().replace(Regex("""[^a-z0-9]+"""), "_").take(24),
+                    merchantName = merchantName,
+                    category = "Online",
+                    bank = card?.bank ?: "Card",
+                    cardSummary = card?.shortTitle ?: "Manual SMS",
+                    billAmountPkr = amountPkr,
+                    savedAmountPkr = savedPkr.coerceAtLeast(0),
+                    discountPercent = discountPercent.coerceAtLeast(0),
+                    orderType = "SMS Log"
+                )
+            )
+            _events.emit("Logged PKR ${DealNotificationHelper.formatPkr(amountPkr)} spend${if (savedPkr > 0) " • Saved ${DealNotificationHelper.formatPkr(savedPkr)}" else ""}")
+        }
+    }
+
+    fun setRenewalRemindersEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.setRenewalRemindersEnabled(enabled)
+        }
+    }
+
+    fun setWeekendDigestEnabled(enabled: Boolean) {
+        viewModelScope.launch {
+            repository.preferences.setWeekendDigestEnabled(enabled)
+        }
+    }
+
+    fun previewRenewalReminder() {
+        viewModelScope.launch {
+            val count = com.example.geofence.RenewalReminderWorker.checkAndNotify(appContext, forcePreview = true)
+            _events.emit(
+                if (count > 0) "Renewal reminder notification sent!"
+                else "Add a card with a renewal month & waiver target first (and allow notifications)."
+            )
+        }
+    }
+
+    fun previewWeekendDigest() {
+        viewModelScope.launch {
+            val sent = com.example.geofence.WeekendDigestWorker.sendDigestIfDue(appContext, forcePreview = true)
+            _events.emit(
+                if (sent) "Weekend deals digest sent!"
+                else "Add an active card matching dining/cinema deals first (and allow notifications)."
+            )
+        }
+    }
+
+    suspend fun exportBackupJson(): String {
+        val cards = repository.getWalletCardsOnce()
+        val history = repository.getSavingsHistoryOnce()
+        return com.example.data.backup.BackupRestoreManager.exportToJson(cards, history)
+    }
+
+    fun restoreBackupJson(json: String) {
+        viewModelScope.launch {
+            val parsed = com.example.data.backup.BackupRestoreManager.parseFromJson(json)
+            parsed.onSuccess { (cards, history) ->
+                repository.replaceFromBackup(cards, history)
+                BachatVerdictWidget.refreshAll(appContext)
+                _events.emit("Restored ${cards.size} cards & ${history.size} savings entries")
+            }.onFailure {
+                _events.emit("Could not read backup file. Select a valid BachatCard JSON backup.")
+            }
+        }
+    }
+
     private suspend fun selectDefaultMerchantForCountry(country: AppCountry) {
         val match = merchantsFlow.value.firstOrNull {
             it.countryCode.equals(country.code, ignoreCase = true)
         }
+        nearMeControlsFlow.value = nearMeControlsFlow.value.copy(
+            activeMerchantId = match?.id
+        )
         if (match != null) {
-            nearMeControlsFlow.value = nearMeControlsFlow.value.copy(activeMerchantId = match.id)
             repository.preferences.setLastDetectedMerchantId(match.id)
         }
         refreshPermissionsAndCoordinates()
@@ -897,9 +1261,19 @@ class BachatViewModel(
     private fun filterDeals(
         deals: List<BankDeal>,
         filters: ExplorerFilters,
-        activeWalletCards: List<WalletCard>
+        activeWalletCards: List<WalletCard>,
+        effectiveCity: String,
+        activeCountry: AppCountry,
+        billAmountPkr: Int = 3000
     ): List<BankDeal> {
+        val effectiveBill = billAmountPkr.takeIf { it > 0 } ?: 3000
         val query = filters.searchQuery.trim().lowercase()
+        val cityFilter = filters.selectedCity ?: if (activeCountry == AppCountry.PAKISTAN && !filters.showAllCities) {
+            effectiveCity
+        } else {
+            "All"
+        }
+
         return deals.filter { deal ->
             val matchesWallet = !filters.onlyMyWallet ||
                 activeWalletCards.any { CardRecommenderEngine.isCardEligibleForDeal(it, deal) }
@@ -916,29 +1290,33 @@ class BachatViewModel(
             val matchesCategory = filters.selectedCategory == null ||
                 deal.category.equals(filters.selectedCategory, ignoreCase = true)
 
-            val matchesCity = filters.selectedCity == null ||
-                deal.cities.any {
-                    it.equals("All", ignoreCase = true) ||
-                        it.equals(filters.selectedCity, ignoreCase = true)
-                }
+            val matchesCity = CardRecommenderEngine.isDealValidInCity(deal, cityFilter)
 
             val matchesTier = filters.selectedTier == null ||
                 deal.eligibleTiers.isEmpty() ||
                 deal.eligibleTiers.any { it.equals(filters.selectedTier, ignoreCase = true) }
 
             matchesWallet && matchesQuery && matchesBank && matchesCategory && matchesCity && matchesTier
-        }.sortedByDescending { it.discountPercent }
+        }.sortedWith(
+            compareByDescending<BankDeal> {
+                !cityFilter.equals("All", ignoreCase = true) &&
+                    it.cities.any { c -> c.equals(cityFilter, ignoreCase = true) }
+            }.thenByDescending {
+                CardRecommenderEngine.calculateExactSavingsAmount(effectiveBill, it)
+            }.thenByDescending { it.discountPercent }
+        )
     }
 
     class Factory(
         private val appContext: Context,
         private val repository: BachatRepository,
         private val geofenceManager: GeofenceManager,
-        private val dealsSyncManager: DealsSyncManager? = null
+        private val dealsSyncManager: DealsSyncManager? = null,
+        private val liveFxRateManager: LiveFxRateManager? = null
     ) : ViewModelProvider.Factory {
         @Suppress("UNCHECKED_CAST")
         override fun <T : ViewModel> create(modelClass: Class<T>): T {
-            return BachatViewModel(appContext, repository, geofenceManager, dealsSyncManager) as T
+            return BachatViewModel(appContext, repository, geofenceManager, dealsSyncManager, liveFxRateManager) as T
         }
     }
 }

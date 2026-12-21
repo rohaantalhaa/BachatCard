@@ -1,0 +1,43 @@
+[
+  {
+    "id": "sg_changi_dbs",
+    "merchantId": "changi_duty_free",
+    "merchantName": "Changi Duty Free",
+    "category": "Travel",
+    "bank": "DBS",
+    "countryCode": "SG",
+    "currencyCode": "SGD",
+    "eligibleNetworks": ["Visa", "Mastercard"],
+    "eligibleTypes": ["Credit", "Debit"],
+    "eligibleTiers": ["Gold", "Platinum", "Signature", "Infinite"],
+    "discountPercent": 12,
+    "maxCapAmount": 60,
+    "minSpendAmount": 80,
+    "validDays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    "orderTypes": ["Dine-In", "Takeaway"],
+    "cities": ["Singapore"],
+    "notes": "12% instant privilege at Changi Airport duty-free outlets.",
+    "isNew": true,
+    "endsInDays": 6
+  },
+  {
+    "id": "sg_fairprice_sadapay",
+    "merchantId": "fairprice_sg",
+    "merchantName": "NTUC FairPrice",
+    "category": "Grocery",
+    "bank": "SadaPay",
+    "countryCode": "SG",
+    "currencyCode": "SGD",
+    "eligibleNetworks": ["Mastercard"],
+    "eligibleTypes": ["Debit", "Prepaid"],
+    "eligibleTiers": ["Classic", "Gold", "Platinum"],
+    "discountPercent": 3,
+    "maxCapAmount": 20,
+    "minSpendAmount": 25,
+    "validDays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    "orderTypes": ["Dine-In", "Takeaway"],
+    "cities": ["Singapore"],
+    "notes": "Low 1.0% FX fee + 1.5% reward rate on SGD grocery spend.",
+    "isNew": false
+  }
+]

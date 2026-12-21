@@ -47,88 +47,21 @@ class BachatRepository(
     }
 
     suspend fun ensureStarterWalletSeeded() {
-        if (preferences.hasSeededWallet()) return
+        if (preferences.hasPurgedLegacyStarterCards()) return
         val existing = dao.getAllWalletCardsOnce()
-        if (existing.isEmpty()) {
-            val starterCards = listOf(
-                WalletCard(
-                    bank = PakistaniBank.MEEZAN.displayName,
-                    network = CardNetwork.MASTERCARD.displayName,
-                    type = CardType.DEBIT.displayName,
-                    tier = CardTier.PLATINUM.displayName,
-                    nickname = "Salary Account",
-                    isEnabled = true,
-                    fxMarkupPercent = PakistaniBank.MEEZAN.defaultFxMarkupPercent,
-                    rewardRatePercent = PakistaniBank.MEEZAN.defaultRewardRatePercent,
-                    loungeAccess = "CIP Lounge PK",
-                    travelPerks = PakistaniBank.defaultTravelPerks(
-                        PakistaniBank.MEEZAN,
-                        CardTier.PLATINUM.displayName,
-                        PakistaniBank.MEEZAN.defaultFxMarkupPercent
-                    ),
-                    annualFeePkr = 3500,
-                    feeWaiverTargetPkr = 150000,
-                    currentYearSpendPkr = 112000,
-                    renewalMonth = "Dec"
-                ),
-                WalletCard(
-                    bank = PakistaniBank.HBL.displayName,
-                    network = CardNetwork.VISA.displayName,
-                    type = CardType.CREDIT.displayName,
-                    tier = CardTier.GOLD.displayName,
-                    nickname = "Everyday Credit",
-                    isEnabled = true,
-                    fxMarkupPercent = PakistaniBank.HBL.defaultFxMarkupPercent,
-                    rewardRatePercent = PakistaniBank.HBL.defaultRewardRatePercent,
-                    loungeAccess = "",
-                    travelPerks = PakistaniBank.defaultTravelPerks(
-                        PakistaniBank.HBL,
-                        CardTier.GOLD.displayName,
-                        PakistaniBank.HBL.defaultFxMarkupPercent
-                    ),
-                    annualFeePkr = 6000,
-                    feeWaiverTargetPkr = 200000,
-                    currentYearSpendPkr = 185000,
-                    renewalMonth = "Mar"
-                ),
-                WalletCard(
-                    bank = PakistaniBank.SADAPAY.displayName,
-                    network = CardNetwork.MASTERCARD.displayName,
-                    type = CardType.DEBIT.displayName,
-                    tier = CardTier.PLATINUM.displayName,
-                    nickname = "FX & Travel",
-                    isEnabled = true,
-                    fxMarkupPercent = PakistaniBank.SADAPAY.defaultFxMarkupPercent,
-                    rewardRatePercent = PakistaniBank.SADAPAY.defaultRewardRatePercent,
-                    loungeAccess = "Global Low FX",
-                    travelPerks = PakistaniBank.defaultTravelPerks(
-                        PakistaniBank.SADAPAY,
-                        CardTier.PLATINUM.displayName,
-                        PakistaniBank.SADAPAY.defaultFxMarkupPercent
-                    )
-                ),
-                WalletCard(
-                    bank = PakistaniBank.NAYAPAY.displayName,
-                    network = CardNetwork.VISA.displayName,
-                    type = CardType.DEBIT.displayName,
-                    tier = CardTier.CLASSIC.displayName,
-                    nickname = "Online & Foodpanda",
-                    isEnabled = true,
-                    fxMarkupPercent = PakistaniBank.NAYAPAY.defaultFxMarkupPercent,
-                    rewardRatePercent = PakistaniBank.NAYAPAY.defaultRewardRatePercent,
-                    loungeAccess = "",
-                    travelPerks = PakistaniBank.defaultTravelPerks(
-                        PakistaniBank.NAYAPAY,
-                        CardTier.CLASSIC.displayName,
-                        PakistaniBank.NAYAPAY.defaultFxMarkupPercent
-                    )
-                )
-            )
-            starterCards.forEach { card ->
-                dao.insertCard(WalletCardEntity.fromDomain(card))
+        val legacyDefaults = setOf(
+            listOf(PakistaniBank.MEEZAN.displayName, CardNetwork.MASTERCARD.displayName, CardType.DEBIT.displayName, CardTier.PLATINUM.displayName, "Salary Account"),
+            listOf(PakistaniBank.HBL.displayName, CardNetwork.VISA.displayName, CardType.CREDIT.displayName, CardTier.GOLD.displayName, "Everyday Credit"),
+            listOf(PakistaniBank.SADAPAY.displayName, CardNetwork.MASTERCARD.displayName, CardType.DEBIT.displayName, CardTier.PLATINUM.displayName, "FX & Travel"),
+            listOf(PakistaniBank.NAYAPAY.displayName, CardNetwork.VISA.displayName, CardType.DEBIT.displayName, CardTier.CLASSIC.displayName, "Online & Foodpanda")
+        )
+        existing.forEach { entity ->
+            val signature = listOf(entity.bank, entity.network, entity.type, entity.tier, entity.nickname)
+            if (signature in legacyDefaults) {
+                dao.deleteCardById(entity.id)
             }
         }
-        preferences.markWalletSeeded()
+        preferences.markLegacyStarterCardsPurged()
     }
 
     suspend fun saveCard(card: WalletCard) {
@@ -151,6 +84,40 @@ class BachatRepository(
         if (cardId > 0L && spendPkr > 0) {
             dao.incrementCardSpend(cardId, spendPkr)
         }
+    }
+
+    suspend fun updateLoungeVisitsUsed(cardId: Long, used: Int) {
+        if (cardId > 0L) {
+            dao.updateLoungeVisitsUsed(cardId, used.coerceAtLeast(0))
+        }
+    }
+
+    suspend fun resetDueCardCycles(today: java.time.LocalDate = java.time.LocalDate.now()): Int = withContext(Dispatchers.IO) {
+        val cards = dao.getAllWalletCardsOnce()
+        var resetCount = 0
+        for (entity in cards) {
+            val renewalMonth = com.example.geofence.RenewalReminderWorker.parseMonth(entity.renewalMonth) ?: continue
+            if (entity.lastRenewalResetYear == 0) {
+                // Initialize baseline year safely without wiping existing spend/lounge counts on upgrade
+                val baselineYear = if (today.monthValue >= renewalMonth.value) today.year else today.year - 1
+                dao.updateLastRenewalResetYear(entity.id, baselineYear)
+            } else if (today.monthValue >= renewalMonth.value && entity.lastRenewalResetYear < today.year) {
+                dao.resetCardCycle(entity.id, today.year)
+                resetCount++
+            }
+        }
+        resetCount
+    }
+
+    suspend fun getSavingsHistoryOnce(): List<SavingsRecord> = withContext(Dispatchers.IO) {
+        dao.getAllSavingsOnce().map { it.toDomain() }
+    }
+
+    suspend fun replaceFromBackup(cards: List<WalletCard>, history: List<SavingsRecord>) = withContext(Dispatchers.IO) {
+        dao.clearWalletCards()
+        dao.clearSavingsHistory()
+        cards.forEach { dao.insertCard(WalletCardEntity.fromDomain(it)) }
+        history.forEach { dao.insertSavingsRecord(SavingsHistoryEntity.fromDomain(it)) }
     }
 
     suspend fun logSavings(record: SavingsRecord) {

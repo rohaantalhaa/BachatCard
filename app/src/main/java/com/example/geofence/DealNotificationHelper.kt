@@ -24,6 +24,7 @@ object DealNotificationHelper {
 
     const val CHANNEL_ID = "bachat_deals_channel"
     const val NEW_OFFERS_CHANNEL_ID = "bachat_new_offers_channel"
+    const val REMINDERS_CHANNEL_ID = "bachat_reminders_channel"
     const val EXTRA_MERCHANT_ID = "extra_merchant_id"
 
     fun ensureChannel(context: Context) {
@@ -49,6 +50,16 @@ object DealNotificationHelper {
                     description = "Alerts for newly launched discounts matching cards in your Wallet."
                 }
                 manager.createNotificationChannel(offersChannel)
+            }
+            if (manager.getNotificationChannel(REMINDERS_CHANNEL_ID) == null) {
+                val remindersChannel = NotificationChannel(
+                    REMINDERS_CHANNEL_ID,
+                    "Renewal & Weekend Digests",
+                    NotificationManager.IMPORTANCE_DEFAULT
+                ).apply {
+                    description = "Annual fee waiver countdown reminders and Friday weekend deal summaries."
+                }
+                manager.createNotificationChannel(remindersChannel)
             }
         }
     }
@@ -161,6 +172,91 @@ object DealNotificationHelper {
         return try {
             NotificationManagerCompat.from(context)
                 .notify(deal.id.hashCode(), notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun showRenewalReminderNotification(
+        context: Context,
+        card: WalletCard,
+        daysUntilRenewal: Long
+    ): Boolean {
+        ensureChannel(context)
+        if (!hasNotificationPermission(context)) return false
+
+        val feeText = if (card.annualFeePkr > 0) "PKR ${formatPkr(card.annualFeePkr)} fee" else "annual fee"
+        val title = "${card.shortTitle} renews in $daysUntilRenewal days"
+        val body = "Spend PKR ${formatPkr(card.remainingFeeSpendPkr)} more before ${card.renewalMonth} to waive your $feeText."
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            ("renewal_${card.id}_$daysUntilRenewal").hashCode(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, REMINDERS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bachat)
+            .setContentTitle(title)
+            .setContentText(body)
+            .setStyle(NotificationCompat.BigTextStyle().bigText(body))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context)
+                .notify(("renewal_${card.id}").hashCode(), notification)
+            true
+        } catch (_: SecurityException) {
+            false
+        }
+    }
+
+    fun showWeekendDigestNotification(
+        context: Context,
+        lines: List<String>,
+        expiringCount: Int
+    ): Boolean {
+        ensureChannel(context)
+        if (!hasNotificationPermission(context) || lines.isEmpty()) return false
+
+        val title = if (expiringCount > 0) {
+            "Weekend Deals Ready • $expiringCount ending soon"
+        } else {
+            "Your Weekend Dining & Cinema Deals"
+        }
+        val summary = lines.joinToString("\n")
+
+        val openIntent = Intent(context, MainActivity::class.java).apply {
+            flags = Intent.FLAG_ACTIVITY_SINGLE_TOP or Intent.FLAG_ACTIVITY_CLEAR_TOP
+        }
+        val pi = PendingIntent.getActivity(
+            context,
+            "weekend_digest".hashCode(),
+            openIntent,
+            PendingIntent.FLAG_UPDATE_CURRENT or PendingIntent.FLAG_IMMUTABLE
+        )
+
+        val notification = NotificationCompat.Builder(context, REMINDERS_CHANNEL_ID)
+            .setSmallIcon(R.drawable.ic_stat_bachat)
+            .setContentTitle(title)
+            .setContentText(lines.first())
+            .setStyle(NotificationCompat.BigTextStyle().bigText(summary))
+            .setPriority(NotificationCompat.PRIORITY_DEFAULT)
+            .setAutoCancel(true)
+            .setContentIntent(pi)
+            .build()
+
+        return try {
+            NotificationManagerCompat.from(context)
+                .notify("weekend_digest".hashCode(), notification)
             true
         } catch (_: SecurityException) {
             false

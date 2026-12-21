@@ -1,0 +1,43 @@
+[
+  {
+    "id": "us_wholefoods_chase",
+    "merchantId": "whole_foods",
+    "merchantName": "Whole Foods",
+    "category": "Grocery",
+    "bank": "Chase",
+    "countryCode": "US",
+    "currencyCode": "USD",
+    "eligibleNetworks": ["Visa"],
+    "eligibleTypes": ["Credit"],
+    "eligibleTiers": ["Platinum", "Signature", "Infinite"],
+    "discountPercent": 5,
+    "maxCapAmount": 50,
+    "minSpendAmount": 20,
+    "validDays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    "orderTypes": ["Dine-In", "Takeaway"],
+    "cities": ["New York"],
+    "notes": "5% cashback on groceries + 0% FX fee.",
+    "isNew": true,
+    "endsInDays": 4
+  },
+  {
+    "id": "us_applestore_amex",
+    "merchantId": "apple_store_us",
+    "merchantName": "Apple Store NYC",
+    "category": "Travel",
+    "bank": "Amex",
+    "countryCode": "US",
+    "currencyCode": "USD",
+    "eligibleNetworks": ["Amex"],
+    "eligibleTypes": ["Credit"],
+    "eligibleTiers": ["Platinum", "Gold"],
+    "discountPercent": 6,
+    "maxCapAmount": 120,
+    "minSpendAmount": 100,
+    "validDays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    "orderTypes": ["Dine-In", "Takeaway"],
+    "cities": ["New York"],
+    "notes": "6% Membership Rewards + purchase protection.",
+    "isNew": false
+  }
+]

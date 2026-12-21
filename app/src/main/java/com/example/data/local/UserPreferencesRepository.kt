@@ -29,26 +29,32 @@ enum class AppThemeMode(val label: String) {
 data class UserSettings(
     val hasSeenDiscaIntro: Boolean = false,
     val selectedCity: String = "Lahore",
+    val useLiveGpsCity: Boolean = true,
     val homeCountryCode: String = "PK",
     val travelModeEnabled: Boolean = false,
     val currentCountryCode: String = "PK",
     val autoDetectLocation: Boolean = true,
     val simulatedGpsPromptCountryCode: String? = null,
     val fxRatesToPkr: Map<String, Double> = AppCountry.defaultFxRatesMap(),
+    val lastFxSyncMillis: Long = 0L,
+    val lastFxSyncStatus: String = "Offline defaults • tap refresh",
     val withholdingTaxPercent: Double = 5.0,
     val dwellMinutes: Int = 2,
     val notificationsEnabled: Boolean = true,
+    val renewalRemindersEnabled: Boolean = true,
+    val weekendDigestEnabled: Boolean = true,
     val quietHoursEnabled: Boolean = true,
     val quietStartHour: Int = 23,
     val quietEndHour: Int = 8,
     val enabledCategories: Set<String> = MerchantCategory.entries.map { it.displayName }.toSet(),
     val themeMode: AppThemeMode = AppThemeMode.LIGHT,
-    val lastDetectedMerchantId: String = "kfc_gulberg_lhr",
+    val lastDetectedMerchantId: String = "",
     val lastGeofenceSyncMillis: Long = 0L,
     val registeredGeofenceCount: Int = 0,
     val syncedCountryVersions: Map<String, Int> = defaultBundledVersions(),
     val lastDealsSyncMillis: Long = 0L,
     val lastDealsSyncStatus: String = "Bundled offline dataset",
+    val lastDealsVerifiedDate: String = "",
     val cdnBaseUrl: String = BuildConfig.DEALS_CDN_BASE_URL
 ) {
     val activeCountry: AppCountry
@@ -64,8 +70,18 @@ data class UserSettings(
         if (currencyCode.equals("PKR", ignoreCase = true)) return 1.0
         return fxRatesToPkr[currencyCode.uppercase()]
             ?: AppCountry.entries.firstOrNull { it.currencyCode.equals(currencyCode, true) }?.defaultRateToPkr
-            ?: 278.5
+            ?: if (currencyCode.equals("EUR", true)) 302.0 else 278.5
     }
+
+    val dealsVerifiedLabel: String
+        get() = when {
+            lastDealsVerifiedDate.isNotBlank() -> "Verified $lastDealsVerifiedDate"
+            lastDealsSyncMillis > 0L -> {
+                val fmt = java.text.SimpleDateFormat("MMM d, yyyy", java.util.Locale.ENGLISH)
+                "Checked ${fmt.format(java.util.Date(lastDealsSyncMillis))}"
+            }
+            else -> "Bundled offline • not yet cloud-verified"
+        }
 
     companion object {
         fun defaultBundledVersions(): Map<String, Int> =
@@ -77,17 +93,25 @@ class UserPreferencesRepository(private val context: Context) {
 
     private object Keys {
         val HAS_SEEDED_WALLET = booleanPreferencesKey("has_seeded_wallet")
+        val PURGED_STARTER_CARDS_V1 = booleanPreferencesKey("purged_starter_cards_v1")
         val HAS_SEEN_DISCA_INTRO = booleanPreferencesKey("has_seen_disca_intro")
         val SELECTED_CITY = stringPreferencesKey("selected_city")
+        val USE_LIVE_GPS_CITY = booleanPreferencesKey("use_live_gps_city")
         val HOME_COUNTRY_CODE = stringPreferencesKey("home_country_code")
         val TRAVEL_MODE_ENABLED = booleanPreferencesKey("travel_mode_enabled")
         val CURRENT_COUNTRY_CODE = stringPreferencesKey("current_country_code")
         val AUTO_DETECT_LOCATION = booleanPreferencesKey("auto_detect_location")
         val SIMULATED_GPS_PROMPT_COUNTRY = stringPreferencesKey("simulated_gps_prompt_country")
         val FX_RATES_SERIALIZED = stringPreferencesKey("fx_rates_serialized")
+        val LAST_FX_SYNC_MILLIS = longPreferencesKey("last_fx_sync_millis")
+        val LAST_FX_SYNC_STATUS = stringPreferencesKey("last_fx_sync_status")
         val WHT_PERCENT = doublePreferencesKey("wht_percent")
         val DWELL_MINUTES = intPreferencesKey("dwell_minutes")
         val NOTIFICATIONS_ENABLED = booleanPreferencesKey("notifications_enabled")
+        val RENEWAL_REMINDERS_ENABLED = booleanPreferencesKey("renewal_reminders_enabled")
+        val WEEKEND_DIGEST_ENABLED = booleanPreferencesKey("weekend_digest_enabled")
+        val LAST_WEEKEND_DIGEST_KEY = stringPreferencesKey("last_weekend_digest_key")
+        val LAST_RENEWAL_REMINDED_KEYS = stringSetPreferencesKey("last_renewal_reminded_keys")
         val QUIET_HOURS_ENABLED = booleanPreferencesKey("quiet_hours_enabled")
         val QUIET_START_HOUR = intPreferencesKey("quiet_start_hour")
         val QUIET_END_HOUR = intPreferencesKey("quiet_end_hour")
@@ -99,6 +123,7 @@ class UserPreferencesRepository(private val context: Context) {
         val SYNCED_COUNTRY_VERSIONS = stringPreferencesKey("synced_country_versions")
         val LAST_DEALS_SYNC_MILLIS = longPreferencesKey("last_deals_sync_millis")
         val LAST_DEALS_SYNC_STATUS = stringPreferencesKey("last_deals_sync_status")
+        val LAST_DEALS_VERIFIED_DATE = stringPreferencesKey("last_deals_verified_date")
         val CDN_BASE_URL = stringPreferencesKey("cdn_base_url")
     }
 
@@ -113,15 +138,20 @@ class UserPreferencesRepository(private val context: Context) {
         UserSettings(
             hasSeenDiscaIntro = prefs[Keys.HAS_SEEN_DISCA_INTRO] ?: false,
             selectedCity = prefs[Keys.SELECTED_CITY] ?: "Lahore",
+            useLiveGpsCity = prefs[Keys.USE_LIVE_GPS_CITY] ?: true,
             homeCountryCode = homeCode,
             travelModeEnabled = travelEnabled,
             currentCountryCode = currentCode,
             autoDetectLocation = prefs[Keys.AUTO_DETECT_LOCATION] ?: true,
             simulatedGpsPromptCountryCode = prefs[Keys.SIMULATED_GPS_PROMPT_COUNTRY]?.takeIf { it.isNotBlank() },
             fxRatesToPkr = parsedRates,
+            lastFxSyncMillis = prefs[Keys.LAST_FX_SYNC_MILLIS] ?: 0L,
+            lastFxSyncStatus = prefs[Keys.LAST_FX_SYNC_STATUS] ?: "Offline defaults • tap refresh",
             withholdingTaxPercent = prefs[Keys.WHT_PERCENT] ?: 5.0,
             dwellMinutes = prefs[Keys.DWELL_MINUTES] ?: 2,
             notificationsEnabled = prefs[Keys.NOTIFICATIONS_ENABLED] ?: true,
+            renewalRemindersEnabled = prefs[Keys.RENEWAL_REMINDERS_ENABLED] ?: true,
+            weekendDigestEnabled = prefs[Keys.WEEKEND_DIGEST_ENABLED] ?: true,
             quietHoursEnabled = prefs[Keys.QUIET_HOURS_ENABLED] ?: true,
             quietStartHour = prefs[Keys.QUIET_START_HOUR] ?: 23,
             quietEndHour = prefs[Keys.QUIET_END_HOUR] ?: 8,
@@ -129,12 +159,13 @@ class UserPreferencesRepository(private val context: Context) {
             themeMode = runCatching {
                 AppThemeMode.valueOf(prefs[Keys.THEME_MODE] ?: AppThemeMode.LIGHT.name)
             }.getOrDefault(AppThemeMode.LIGHT),
-            lastDetectedMerchantId = prefs[Keys.LAST_DETECTED_MERCHANT_ID] ?: "kfc_gulberg_lhr",
+            lastDetectedMerchantId = prefs[Keys.LAST_DETECTED_MERCHANT_ID] ?: "",
             lastGeofenceSyncMillis = prefs[Keys.LAST_GEOFENCE_SYNC_MILLIS] ?: 0L,
             registeredGeofenceCount = prefs[Keys.REGISTERED_GEOFENCE_COUNT] ?: 0,
             syncedCountryVersions = parsedVersions,
             lastDealsSyncMillis = prefs[Keys.LAST_DEALS_SYNC_MILLIS] ?: 0L,
             lastDealsSyncStatus = prefs[Keys.LAST_DEALS_SYNC_STATUS] ?: "Bundled offline dataset",
+            lastDealsVerifiedDate = prefs[Keys.LAST_DEALS_VERIFIED_DATE] ?: "",
             cdnBaseUrl = prefs[Keys.CDN_BASE_URL]?.takeIf { it.isNotBlank() } ?: BuildConfig.DEALS_CDN_BASE_URL
         )
     }
@@ -148,12 +179,31 @@ class UserPreferencesRepository(private val context: Context) {
         context.bachatDataStore.edit { it[Keys.HAS_SEEDED_WALLET] = true }
     }
 
+    suspend fun hasPurgedLegacyStarterCards(): Boolean =
+        context.bachatDataStore.data.first()[Keys.PURGED_STARTER_CARDS_V1] ?: false
+
+    suspend fun markLegacyStarterCardsPurged() {
+        context.bachatDataStore.edit {
+            it[Keys.PURGED_STARTER_CARDS_V1] = true
+            it[Keys.HAS_SEEDED_WALLET] = true
+        }
+    }
+
     suspend fun setDiscaIntroSeen(seen: Boolean) {
         context.bachatDataStore.edit { it[Keys.HAS_SEEN_DISCA_INTRO] = seen }
     }
 
-    suspend fun setSelectedCity(city: String) {
-        context.bachatDataStore.edit { it[Keys.SELECTED_CITY] = city }
+    suspend fun setSelectedCity(city: String, manualOverride: Boolean = false) {
+        context.bachatDataStore.edit { prefs ->
+            prefs[Keys.SELECTED_CITY] = city
+            if (manualOverride) {
+                prefs[Keys.USE_LIVE_GPS_CITY] = false
+            }
+        }
+    }
+
+    suspend fun setUseLiveGpsCity(enabled: Boolean) {
+        context.bachatDataStore.edit { it[Keys.USE_LIVE_GPS_CITY] = enabled }
     }
 
     suspend fun setHomeCountry(countryCode: String) {
@@ -212,12 +262,34 @@ class UserPreferencesRepository(private val context: Context) {
             val current = parseFxRates(prefs[Keys.FX_RATES_SERIALIZED]).toMutableMap()
             current[currencyCode.uppercase()] = rateToPkr
             prefs[Keys.FX_RATES_SERIALIZED] = current.entries.joinToString(";") { "${it.key}=${it.value}" }
+            prefs[Keys.LAST_FX_SYNC_STATUS] = "Custom manual rate"
+        }
+    }
+
+    suspend fun updateFxRatesBulk(
+        ratesToPkr: Map<String, Double>,
+        statusLabel: String,
+        timestampMillis: Long = System.currentTimeMillis()
+    ) {
+        if (ratesToPkr.isEmpty()) return
+        context.bachatDataStore.edit { prefs ->
+            val current = parseFxRates(prefs[Keys.FX_RATES_SERIALIZED]).toMutableMap()
+            ratesToPkr.forEach { (code, value) ->
+                if (value > 0.0 && value.isFinite()) {
+                    current[code.uppercase()] = value
+                }
+            }
+            prefs[Keys.FX_RATES_SERIALIZED] = current.entries.joinToString(";") { "${it.key}=${it.value}" }
+            prefs[Keys.LAST_FX_SYNC_MILLIS] = timestampMillis
+            prefs[Keys.LAST_FX_SYNC_STATUS] = statusLabel
         }
     }
 
     suspend fun resetDefaultFxRates() {
         context.bachatDataStore.edit { prefs ->
             prefs.remove(Keys.FX_RATES_SERIALIZED)
+            prefs.remove(Keys.LAST_FX_SYNC_MILLIS)
+            prefs.remove(Keys.LAST_FX_SYNC_STATUS)
         }
     }
 
@@ -233,6 +305,31 @@ class UserPreferencesRepository(private val context: Context) {
 
     suspend fun setNotificationsEnabled(enabled: Boolean) {
         context.bachatDataStore.edit { it[Keys.NOTIFICATIONS_ENABLED] = enabled }
+    }
+
+    suspend fun setRenewalRemindersEnabled(enabled: Boolean) {
+        context.bachatDataStore.edit { it[Keys.RENEWAL_REMINDERS_ENABLED] = enabled }
+    }
+
+    suspend fun setWeekendDigestEnabled(enabled: Boolean) {
+        context.bachatDataStore.edit { it[Keys.WEEKEND_DIGEST_ENABLED] = enabled }
+    }
+
+    suspend fun getLastWeekendDigestKey(): String =
+        context.bachatDataStore.data.first()[Keys.LAST_WEEKEND_DIGEST_KEY] ?: ""
+
+    suspend fun setLastWeekendDigestKey(weekKey: String) {
+        context.bachatDataStore.edit { it[Keys.LAST_WEEKEND_DIGEST_KEY] = weekKey }
+    }
+
+    suspend fun getLastRenewalRemindedKeys(): Set<String> =
+        context.bachatDataStore.data.first()[Keys.LAST_RENEWAL_REMINDED_KEYS] ?: emptySet()
+
+    suspend fun addRenewalRemindedKey(key: String) {
+        context.bachatDataStore.edit { prefs ->
+            val current = prefs[Keys.LAST_RENEWAL_REMINDED_KEYS] ?: emptySet()
+            prefs[Keys.LAST_RENEWAL_REMINDED_KEYS] = (current + key).toList().takeLast(60).toSet()
+        }
     }
 
     suspend fun setQuietHoursEnabled(enabled: Boolean) {
@@ -281,10 +378,17 @@ class UserPreferencesRepository(private val context: Context) {
         }
     }
 
-    suspend fun updateDealsSyncMetadata(status: String, timestampMillis: Long = System.currentTimeMillis()) {
+    suspend fun updateDealsSyncMetadata(
+        status: String,
+        timestampMillis: Long = System.currentTimeMillis(),
+        verifiedDate: String? = null
+    ) {
         context.bachatDataStore.edit {
             it[Keys.LAST_DEALS_SYNC_STATUS] = status
             it[Keys.LAST_DEALS_SYNC_MILLIS] = timestampMillis
+            if (!verifiedDate.isNullOrBlank()) {
+                it[Keys.LAST_DEALS_VERIFIED_DATE] = verifiedDate
+            }
         }
     }
 

@@ -1,13 +1,12 @@
 package com.example.ui.screens
 
-import android.content.Intent
-import androidx.compose.animation.AnimatedVisibility
-import androidx.compose.animation.expandVertically
+import androidx.compose.animation.AnimatedContent
 import androidx.compose.animation.fadeIn
-import androidx.compose.animation.shrinkVertically
+import androidx.compose.animation.fadeOut
+import androidx.compose.animation.togetherWith
+import androidx.compose.animation.core.tween
 import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
-import androidx.compose.foundation.border
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.Arrangement
@@ -22,30 +21,25 @@ import androidx.compose.foundation.layout.height
 import androidx.compose.foundation.layout.padding
 import androidx.compose.foundation.layout.size
 import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.layout.widthIn
 import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.LazyRow
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.foundation.text.KeyboardOptions
+import androidx.compose.foundation.verticalScroll
 import androidx.compose.material.icons.Icons
+import androidx.compose.material.icons.automirrored.filled.ArrowBack
+import androidx.compose.material.icons.automirrored.filled.KeyboardArrowRight
 import androidx.compose.material.icons.filled.Add
-import androidx.compose.material.icons.filled.ArrowForward
-import androidx.compose.material.icons.filled.AutoAwesome
 import androidx.compose.material.icons.filled.Close
-import androidx.compose.material.icons.filled.CurrencyExchange
 import androidx.compose.material.icons.filled.DocumentScanner
-import androidx.compose.material.icons.filled.ExpandLess
-import androidx.compose.material.icons.filled.ExpandMore
 import androidx.compose.material.icons.filled.Flight
-import androidx.compose.material.icons.filled.KeyboardArrowDown
-import androidx.compose.material.icons.filled.MyLocation
-import androidx.compose.material.icons.filled.NotificationsActive
-import androidx.compose.material.icons.filled.NotificationsNone
 import androidx.compose.material.icons.filled.Remove
 import androidx.compose.material.icons.filled.Search
-import androidx.compose.material.icons.filled.Share
 import androidx.compose.material3.ExperimentalMaterial3Api
 import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.Icon
@@ -65,41 +59,48 @@ import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.hapticfeedback.HapticFeedbackType
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.platform.LocalHapticFeedback
 import androidx.compose.ui.platform.testTag
+import androidx.compose.ui.text.SpanStyle
+import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.input.KeyboardType
 import androidx.compose.ui.text.style.TextAlign
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.text.withStyle
 import androidx.compose.ui.unit.dp
-import com.example.domain.engine.FxRecommendationResult
-import com.example.domain.engine.MissedDealOption
-import com.example.domain.engine.WalletCardMatch
+import androidx.compose.ui.unit.sp
+import com.example.domain.engine.RecommendationResult
 import com.example.domain.model.AppCountry
+import com.example.domain.model.MerchantLocation
 import com.example.domain.model.OrderType
 import com.example.domain.model.globalOnlineMerchants
 import com.example.geofence.DealNotificationHelper
 import com.example.ui.BachatUiState
-import com.example.ui.NearbyMerchantPreview
 import com.example.ui.RadarMode
-import com.example.ui.components.EditorialSegmentedBar
+import com.example.ui.components.CardMiniThumbnail
+import com.example.ui.components.MerchantBrandMark
 import com.example.ui.components.ReceiptScannerSheet
+import com.example.ui.components.SapphireGradientButton
 import com.example.ui.components.SleekPill
-import com.example.ui.components.WalletCardCompactTile
-import com.example.ui.components.categoryIcon
+import com.example.ui.components.StatementCheckerSheet
+import com.example.ui.components.pressScaleClickable
+import com.example.ui.theme.EditorialSerifHeroStyle
+import com.example.ui.theme.EditorialSerifSubHeroStyle
 import com.example.ui.theme.LocalBachatColors
 import com.example.ui.theme.NumericBadgeStyle
-import com.example.ui.theme.NumericHeroStyle
+import java.text.NumberFormat
 import java.time.DayOfWeek
 import java.time.format.TextStyle
 import java.util.Locale
 import kotlin.math.roundToInt
 
-private val pkrBillPresets = listOf("1500" to "1.5k", "3000" to "3k", "5000" to "5k", "10000" to "10k")
+private val pkrBillPresets = listOf("1500" to "1.5k", "2500" to "2.5k", "5000" to "5k", "10000" to "10k")
 private val foreignBillPresets = listOf("50" to "50", "100" to "100", "250" to "250", "500" to "500")
 private val onlineCurrencies = listOf("USD", "AED", "GBP", "SAR", "PKR")
 
@@ -114,7 +115,6 @@ fun NearMeScreen(
     onOnlineAmountChange: (String) -> Unit,
     onOnlineCurrencyChange: (String) -> Unit,
     onLogFxSavings: () -> Unit,
-    onSimulateBrand: (String) -> Unit,
     onSelectMerchant: (String) -> Unit,
     onBillAmountChange: (String) -> Unit,
     onSplitCountChange: (Int) -> Unit,
@@ -124,135 +124,26 @@ fun NearMeScreen(
     onLogSavings: () -> Unit,
     onQuickAddCard: (bank: String, network: String, type: String, tier: String) -> Unit,
     onNavigateToCards: () -> Unit,
-    onRequestForegroundLocation: () -> Unit,
-    onRequestBackgroundLocation: () -> Unit,
-    onRequestNotifications: () -> Unit,
-    onSyncGeofences: () -> Unit,
     modifier: Modifier = Modifier
 ) {
     val bachatColors = LocalBachatColors.current
     val haptic = LocalHapticFeedback.current
+    val context = LocalContext.current
     val settings = uiState.settings
     val activeCountry = settings.activeCountry
     val activeMerchant = uiState.activeMerchant
     val recommendation = uiState.recommendation
-    var showAllBetterDeals by remember { mutableStateOf(false) }
+
     var showOutletPicker by remember { mutableStateOf(false) }
     var showReceiptScanner by remember { mutableStateOf(false) }
+    var showCheckoutSheet by remember { mutableStateOf(false) }
+    var showStatementChecker by remember { mutableStateOf(false) }
 
     LazyColumn(
         modifier = modifier.fillMaxSize(),
-        contentPadding = PaddingValues(horizontal = 16.dp, vertical = 6.dp),
-        verticalArrangement = Arrangement.spacedBy(10.dp)
+        contentPadding = PaddingValues(start = 20.dp, end = 20.dp, top = 8.dp, bottom = 28.dp),
+        verticalArrangement = Arrangement.spacedBy(24.dp)
     ) {
-        // Subtle editorial sub-header line + GPS Status Pill
-        item {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Text(
-                    text = if (settings.travelModeEnabled) {
-                        "Travel • ${activeCountry.displayName} (${activeCountry.currencyCode})"
-                    } else {
-                        "${settings.selectedCity} • ${uiState.walletCards.count { it.isEnabled }} active cards"
-                    },
-                    style = MaterialTheme.typography.bodySmall,
-                    color = MaterialTheme.colorScheme.onSurfaceVariant,
-                    maxLines = 1,
-                    overflow = TextOverflow.Ellipsis,
-                    modifier = Modifier.weight(1f)
-                )
-
-                Row(
-                    horizontalArrangement = Arrangement.spacedBy(6.dp),
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(bachatColors.inkCapsuleBg)
-                            .clickable { showReceiptScanner = true }
-                            .padding(horizontal = 9.dp)
-                            .testTag("scan_receipt_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = Icons.Filled.DocumentScanner,
-                                contentDescription = "Scan bill or receipt",
-                                tint = bachatColors.inkCapsuleFg,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = "Scan",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = bachatColors.inkCapsuleFg
-                            )
-                        }
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(
-                                if (uiState.hasFineLocation) bachatColors.savingsContainer
-                                else MaterialTheme.colorScheme.surface
-                            )
-                            .border(
-                                0.7.dp,
-                                if (uiState.hasFineLocation) bachatColors.savingsAccent.copy(alpha = 0.4f)
-                                else MaterialTheme.colorScheme.outline,
-                                RoundedCornerShape(999.dp)
-                            )
-                            .clickable {
-                                when {
-                                    !uiState.hasFineLocation -> onRequestForegroundLocation()
-                                    !uiState.hasBackgroundLocation -> onRequestBackgroundLocation()
-                                    !uiState.hasNotificationPermission -> onRequestNotifications()
-                                    else -> onSyncGeofences()
-                                }
-                            }
-                            .padding(horizontal = 9.dp)
-                            .testTag("geofence_status_pill"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(4.dp)
-                        ) {
-                            Icon(
-                                imageVector = if (uiState.hasFineLocation) Icons.Filled.MyLocation else Icons.Filled.NotificationsNone,
-                                contentDescription = "GPS alerts status",
-                                tint = if (uiState.hasFineLocation) bachatColors.savingsAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(12.dp)
-                            )
-                            Text(
-                                text = when {
-                                    !uiState.hasFineLocation -> "Enable GPS"
-                                    !uiState.hasBackgroundLocation -> "Always On"
-                                    !uiState.hasNotificationPermission -> "Alerts"
-                                    uiState.settings.registeredGeofenceCount > 0 -> "${uiState.settings.registeredGeofenceCount} live"
-                                    else -> "Live"
-                                },
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (uiState.hasFineLocation) bachatColors.onSavingsContainer else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                    }
-                }
-            }
-        }
-
-        // Auto-Detect Country GPS Arrival Prompt Banner
         if (settings.autoDetectLocation && settings.simulatedGpsPromptCountryCode != null) {
             val detected = AppCountry.fromCode(settings.simulatedGpsPromptCountryCode)
             item {
@@ -262,28 +153,28 @@ fun NearMeScreen(
                         .testTag("gps_country_prompt_banner"),
                     shape = RoundedCornerShape(14.dp),
                     color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(1.dp, MaterialTheme.colorScheme.onBackground)
+                    border = BorderStroke(1.dp, bachatColors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
+                            .padding(horizontal = 14.dp, vertical = 10.dp),
                         verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(8.dp)
+                        horizontalArrangement = Arrangement.spacedBy(10.dp)
                     ) {
                         Icon(
                             imageVector = Icons.Filled.Flight,
                             contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(16.dp)
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(18.dp)
                         )
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Looks like you're in ${detected.sampleCity}!",
+                                text = "Arrived in ${detected.sampleCity}?",
                                 style = MaterialTheme.typography.labelLarge
                             )
                             Text(
-                                text = "Switch to Travel Mode (${detected.currencyCode})?",
+                                text = "Switch to ${detected.currencyCode} Travel Mode",
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
@@ -292,8 +183,6 @@ fun NearMeScreen(
                             text = "Switch",
                             selected = true,
                             onClick = onAcceptGpsCountryPrompt,
-                            selectedBg = bachatColors.inkCapsuleBg,
-                            selectedFg = bachatColors.inkCapsuleFg,
                             modifier = Modifier.testTag("accept_gps_switch_button")
                         )
                         IconButton(
@@ -303,7 +192,7 @@ fun NearMeScreen(
                             Icon(
                                 imageVector = Icons.Filled.Close,
                                 contentDescription = "Dismiss location prompt",
-                                modifier = Modifier.size(15.dp)
+                                modifier = Modifier.size(16.dp)
                             )
                         }
                     }
@@ -311,49 +200,11 @@ fun NearMeScreen(
             }
         }
 
-        // Sleek 2-way Capsule Mode Toggle (In-Store vs Online & FX)
-        item {
-            Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
-            ) {
-                RadarMode.entries.forEach { mode ->
-                    val selected = uiState.nearMeControls.radarMode == mode
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .height(28.dp)
-                            .clip(RoundedCornerShape(8.dp))
-                            .background(if (selected) bachatColors.inkCapsuleBg else Color.Transparent)
-                            .clickable {
-                                haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                                onRadarModeChange(mode)
-                            }
-                            .testTag("radar_mode_${mode.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = mode.label,
-                            style = MaterialTheme.typography.labelMedium.copy(
-                                fontWeight = FontWeight.SemiBold
-                            ),
-                            color = if (selected) bachatColors.inkCapsuleFg
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-        }
-
         if (uiState.nearMeControls.radarMode == RadarMode.ONLINE_FX) {
             item {
-                OnlineFxCheckerSection(
+                OnlineFxEditorSection(
                     uiState = uiState,
+                    onBackToInStore = { onRadarModeChange(RadarMode.IN_STORE) },
                     onSelectOnlineBrand = onSelectOnlineBrand,
                     onAmountChange = onOnlineAmountChange,
                     onCurrencyChange = onOnlineCurrencyChange,
@@ -362,176 +213,695 @@ fun NearMeScreen(
                         onLogFxSavings()
                     },
                     onManageCards = onNavigateToCards,
-                    onQuickAddCard = onQuickAddCard
+                    onQuickAddCard = onQuickAddCard,
+                    onOpenStatementChecker = { showStatementChecker = true }
                 )
             }
         } else {
-            // Screen 2 Inspired 3x2 Compact Rounded-Square Quick Merchant Grid
-            if (uiState.nearbyMerchants.isNotEmpty()) {
-                item {
-                    QuickMerchantGrid(
-                        previews = uiState.nearbyMerchants.take(5),
-                        activeMerchantId = activeMerchant?.id,
-                        onSelectMerchant = { id ->
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onSelectMerchant(id)
-                        },
-                        onOpenPicker = { showOutletPicker = true }
-                    )
-                }
-            }
-
-            // Unified Smart Verdict Card
+            // 1. Premium Editorial Hero Section ("Your Best Card Today")
             if (activeMerchant != null && recommendation != null) {
                 item {
-                    SmartVerdictPass(
-                        merchantName = activeMerchant.brandName,
-                        branchAndCity = "${activeMerchant.branchName} • ${uiState.activeDistanceLabel}",
-                        category = activeMerchant.category,
-                        currencyCode = activeCountry.currencyCode,
-                        rateToPkr = settings.rateToPkr(activeCountry.currencyCode),
-                        billText = uiState.nearMeControls.billAmountText,
-                        splitCount = uiState.nearMeControls.splitCount,
-                        orderType = uiState.nearMeControls.orderType,
-                        dayOfWeek = uiState.nearMeControls.dayOfWeek,
-                        bestMatch = recommendation.bestWalletMatch,
-                        otherMatches = recommendation.otherWalletMatches,
-                        travelFxResult = uiState.travelInStoreFxResult,
-                        onOpenOutletPicker = { showOutletPicker = true },
-                        onBillChange = onBillAmountChange,
-                        onSplitCountChange = onSplitCountChange,
-                        onOrderTypeChange = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            onOrderTypeChange(it)
-                        },
-                        onDayCycle = {
-                            haptic.performHapticFeedback(HapticFeedbackType.TextHandleMove)
-                            val nextOrdinal = (uiState.nearMeControls.dayOfWeek.ordinal + 1) % DayOfWeek.entries.size
-                            onDayOfWeekChange(DayOfWeek.entries[nextOrdinal])
-                        },
-                        onLogSavings = {
-                            haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                            onLogSavings()
-                        },
-                        onManageCards = onNavigateToCards
-                    )
-                }
+                    val bestMatch = recommendation.bestWalletMatch
+                    val betterOption = recommendation.betterUnownedOptions.firstOrNull()
+                    val currencyCode = activeCountry.currencyCode
+                    val rawBill = uiState.nearMeControls.billAmountText.toIntOrNull() ?: 0
 
-                if (recommendation.betterUnownedOptions.isNotEmpty()) {
-                    item {
-                        QuietBetterDealsCard(
-                            options = recommendation.betterUnownedOptions,
-                            currencyCode = recommendation.currencyCode,
-                            expanded = showAllBetterDeals,
-                            onToggleExpand = { showAllBetterDeals = !showAllBetterDeals },
-                            onQuickAddCard = { option ->
-                                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                val network = option.deal.eligibleNetworks.firstOrNull() ?: "Visa"
-                                val type = option.deal.eligibleTypes.firstOrNull() ?: "Credit"
-                                val tier = option.deal.eligibleTiers.firstOrNull() ?: "Platinum"
-                                onQuickAddCard(option.deal.bank, network, type, tier)
-                            }
-                        )
+                    val discountBadgePercent = when {
+                        bestMatch != null && bestMatch.deal.discountPercent > 0 -> bestMatch.deal.discountPercent
+                        betterOption != null && betterOption.deal.discountPercent > 0 -> betterOption.deal.discountPercent
+                        else -> 0
                     }
-                }
-            }
 
-            // Screen 2 "This week" style Segmented Bars showing Wallet Deal Strength by Card
-            if (uiState.walletCards.any { it.isEnabled }) {
-                item {
+                    val eyebrowLabel = when {
+                        bestMatch != null -> "BEST IN WALLET"
+                        betterOption != null -> "TOP BANK OFFER"
+                        else -> "CHECKOUT RADAR"
+                    }
+
+                    val recommendationTitle = when {
+                        bestMatch != null -> "${bestMatch.card.bank} ${bestMatch.card.network}"
+                        betterOption != null -> betterOption.recommendedCardTitle
+                        else -> "Compare Cards at ${activeMerchant.brandName}"
+                    }
+
+                    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+                    val primaryInk = if (isLight) Color(0xFF111827) else MaterialTheme.colorScheme.onBackground
+                    val secondaryInk = if (isLight) Color(0xFF5A626E) else MaterialTheme.colorScheme.onSurfaceVariant
+                    val emerald = if (isLight) Color(0xFF047857) else MaterialTheme.colorScheme.primary
+                    val emeraldDeep = if (isLight) Color(0xFF084D3A) else Color(0xFF065F46)
+                    val cardTopBg = if (isLight) Color(0xFFFFFFFF) else MaterialTheme.colorScheme.surface
+                    val cardBottomBg = if (isLight) Color(0xFFF6F4EE) else MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f)
+                    val cardBorder = if (isLight) Color(0xFFE5E2D9) else bachatColors.cardBorder
+                    val innerHairline = if (isLight) Color(0xFFECEAE3) else bachatColors.cardBorder
+
+                    val metaAnnotated = buildAnnotatedString {
+                        when {
+                            bestMatch != null && bestMatch.savedAmount > 0 -> {
+                                withStyle(SpanStyle(color = emerald, fontWeight = FontWeight.Bold)) {
+                                    append("Saves ${DealNotificationHelper.formatMoney(bestMatch.savedAmount, currencyCode)}")
+                                }
+                                withStyle(SpanStyle(color = secondaryInk, fontWeight = FontWeight.Medium)) {
+                                    append(" • Pay ${DealNotificationHelper.formatMoney(bestMatch.netPayableAmount, currencyCode)}")
+                                }
+                            }
+                            bestMatch != null && !bestMatch.meetsMinSpend -> {
+                                withStyle(SpanStyle(color = secondaryInk, fontWeight = FontWeight.Medium)) {
+                                    append("Min ${DealNotificationHelper.formatMoney(bestMatch.deal.minSpendAmount, currencyCode)} • Bill ${DealNotificationHelper.formatMoney(rawBill, currencyCode)}")
+                                }
+                            }
+                            betterOption != null -> {
+                                withStyle(SpanStyle(color = emerald, fontWeight = FontWeight.Bold)) {
+                                    append("Saves ${DealNotificationHelper.formatMoney(betterOption.savedAmount, currencyCode)}")
+                                }
+                                withStyle(SpanStyle(color = secondaryInk, fontWeight = FontWeight.Medium)) {
+                                    append(" • ${betterOption.deal.bank}")
+                                }
+                            }
+                            else -> {
+                                withStyle(SpanStyle(color = secondaryInk, fontWeight = FontWeight.Medium)) {
+                                    append("Bill ${DealNotificationHelper.formatMoney(rawBill, currencyCode)}")
+                                }
+                            }
+                        }
+                    }
+
+                    val spotMetaLine = buildString {
+                        append(activeMerchant.category)
+                        if (activeMerchant.city.isNotBlank()) {
+                            append(" • ${activeMerchant.city}")
+                        }
+                        if (uiState.activeDistanceLabel.isNotBlank()) {
+                            append(" • ${uiState.activeDistanceLabel}")
+                        }
+                    }
+
                     Column(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .padding(horizontal = 2.dp, vertical = 2.dp),
-                        verticalArrangement = Arrangement.spacedBy(8.dp)
+                            .padding(top = 6.dp)
+                            .testTag("best_wallet_verdict_card")
                     ) {
                         Text(
-                            text = "Wallet strength",
-                            style = MaterialTheme.typography.titleSmall,
-                            color = MaterialTheme.colorScheme.onSurface
+                            text = "Your Best Card Today",
+                            style = EditorialSerifHeroStyle.copy(
+                                fontSize = 31.sp,
+                                lineHeight = 35.sp,
+                                fontWeight = FontWeight.Bold,
+                                letterSpacing = (-0.7).sp
+                            ),
+                            color = primaryInk
                         )
-                        HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        uiState.walletCards.filter { it.isEnabled }.take(4).forEach { card ->
-                            val dealsCount = uiState.cardTopDealsById[card.id]?.size ?: 0
-                            val maxDiscount = uiState.cardTopDealsById[card.id]?.maxOfOrNull { it.discountPercent } ?: 0
-                            val segments = when {
-                                maxDiscount >= 40 -> 7
-                                maxDiscount >= 30 -> 6
-                                maxDiscount >= 20 -> 5
-                                dealsCount > 0 -> 3
-                                card.fxMarkupPercent <= 1.5 -> 5
-                                else -> 2
+
+                        Spacer(Modifier.height(14.dp))
+
+                        AnimatedContent(
+                            targetState = activeMerchant.id,
+                            transitionSpec = {
+                                fadeIn(tween(220)).togetherWith(fadeOut(tween(160)))
+                            },
+                            label = "hero_merchant_switch"
+                        ) { _ ->
+                            Surface(
+                                modifier = Modifier.fillMaxWidth(),
+                                shape = RoundedCornerShape(22.dp),
+                                shadowElevation = if (isLight) 3.dp else 0.dp,
+                                border = BorderStroke(1.dp, cardBorder),
+                                color = Color.Transparent
+                            ) {
+                                Column(
+                                    modifier = Modifier
+                                        .fillMaxWidth()
+                                        .background(
+                                            Brush.verticalGradient(
+                                                colors = listOf(cardTopBg, cardBottomBg)
+                                            )
+                                        )
+                                        .padding(horizontal = 18.dp, vertical = 16.dp)
+                                ) {
+                                    // Top Row: HD Merchant Logo + Brand Name + Emerald Offer Pill
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(12.dp))
+                                            .pressScaleClickable(scaleDown = 0.98f) { showOutletPicker = true }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.spacedBy(12.dp)
+                                    ) {
+                                        Surface(
+                                            modifier = Modifier.size(48.dp),
+                                            shape = RoundedCornerShape(14.dp),
+                                            color = if (isLight) Color.White else MaterialTheme.colorScheme.surfaceVariant,
+                                            border = BorderStroke(1.dp, innerHairline),
+                                            shadowElevation = if (isLight) 1.5.dp else 0.dp
+                                        ) {
+                                            Box(contentAlignment = Alignment.Center) {
+                                                MerchantBrandMark(
+                                                    brandId = activeMerchant.brandId,
+                                                    brandName = activeMerchant.brandName,
+                                                    category = activeMerchant.category,
+                                                    size = 36.dp
+                                                )
+                                            }
+                                        }
+
+                                        Column(
+                                            modifier = Modifier.weight(1f),
+                                            verticalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = activeMerchant.brandName,
+                                                style = EditorialSerifSubHeroStyle.copy(
+                                                    fontSize = 21.sp,
+                                                    lineHeight = 25.sp,
+                                                    fontWeight = FontWeight.Bold,
+                                                    letterSpacing = (-0.3).sp
+                                                ),
+                                                color = primaryInk,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = spotMetaLine,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 11.5.sp,
+                                                    fontWeight = FontWeight.Medium
+                                                ),
+                                                color = secondaryInk,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+
+                                        if (discountBadgePercent > 0) {
+                                            Surface(
+                                                shape = RoundedCornerShape(50),
+                                                color = Color.Transparent
+                                            ) {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .background(
+                                                            Brush.horizontalGradient(
+                                                                colors = listOf(emeraldDeep, emerald)
+                                                            )
+                                                        )
+                                                        .padding(horizontal = 11.dp, vertical = 6.dp),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Text(
+                                                        text = "$discountBadgePercent% OFF",
+                                                        style = NumericBadgeStyle.copy(
+                                                            fontSize = 12.sp,
+                                                            fontWeight = FontWeight.ExtraBold,
+                                                            letterSpacing = 0.2.sp
+                                                        ),
+                                                        color = Color.White,
+                                                        maxLines = 1
+                                                    )
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(14.dp))
+                                    HorizontalDivider(thickness = 1.dp, color = innerHairline)
+                                    Spacer(Modifier.height(14.dp))
+
+                                    // Middle Row: Best Card Verdict + Mini Card Thumbnail or + Add pill
+                                    Row(
+                                        modifier = Modifier
+                                            .fillMaxWidth()
+                                            .clip(RoundedCornerShape(10.dp))
+                                            .pressScaleClickable(scaleDown = 0.98f) { showCheckoutSheet = true }
+                                            .padding(vertical = 2.dp),
+                                        verticalAlignment = Alignment.CenterVertically,
+                                        horizontalArrangement = Arrangement.SpaceBetween
+                                    ) {
+                                        Column(
+                                            modifier = Modifier
+                                                .weight(1f)
+                                                .padding(end = 12.dp),
+                                            verticalArrangement = Arrangement.spacedBy(3.dp)
+                                        ) {
+                                            Text(
+                                                text = eyebrowLabel,
+                                                style = MaterialTheme.typography.labelSmall.copy(
+                                                    fontSize = 10.sp,
+                                                    letterSpacing = 1.05.sp,
+                                                    fontWeight = FontWeight.Bold
+                                                ),
+                                                color = emerald
+                                            )
+                                            Text(
+                                                text = recommendationTitle,
+                                                style = MaterialTheme.typography.titleMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 16.5.sp,
+                                                    letterSpacing = (-0.2).sp
+                                                ),
+                                                color = primaryInk,
+                                                maxLines = 1,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                            Text(
+                                                text = metaAnnotated,
+                                                style = MaterialTheme.typography.bodyMedium.copy(
+                                                    fontSize = 12.5.sp,
+                                                    letterSpacing = (-0.1).sp
+                                                ),
+                                                maxLines = 1,
+                                                softWrap = false,
+                                                overflow = TextOverflow.Ellipsis
+                                            )
+                                        }
+
+                                        if (bestMatch != null) {
+                                            CardMiniThumbnail(
+                                                card = bestMatch.card,
+                                                modifier = Modifier
+                                                    .clip(RoundedCornerShape(7.dp))
+                                                    .pressScaleClickable(scaleDown = 0.92f) { onNavigateToCards() }
+                                            )
+                                        } else {
+                                            val fallbackCard = uiState.walletCards.firstOrNull { it.isEnabled }
+                                            if (fallbackCard != null) {
+                                                CardMiniThumbnail(
+                                                    card = fallbackCard,
+                                                    modifier = Modifier
+                                                        .clip(RoundedCornerShape(7.dp))
+                                                        .pressScaleClickable(scaleDown = 0.92f) { onNavigateToCards() }
+                                                )
+                                            } else {
+                                                Box(
+                                                    modifier = Modifier
+                                                        .minimumInteractiveComponentSize()
+                                                        .clip(RoundedCornerShape(50))
+                                                        .pressScaleClickable(scaleDown = 0.93f) { onNavigateToCards() }
+                                                        .testTag("hero_add_card_cta"),
+                                                    contentAlignment = Alignment.Center
+                                                ) {
+                                                    Surface(
+                                                        shape = RoundedCornerShape(50),
+                                                        color = emerald
+                                                    ) {
+                                                        Row(
+                                                            modifier = Modifier.padding(horizontal = 13.dp, vertical = 7.dp),
+                                                            verticalAlignment = Alignment.CenterVertically,
+                                                            horizontalArrangement = Arrangement.spacedBy(4.dp)
+                                                        ) {
+                                                            Icon(
+                                                                imageVector = Icons.Filled.Add,
+                                                                contentDescription = null,
+                                                                tint = Color.White,
+                                                                modifier = Modifier.size(14.dp)
+                                                            )
+                                                            Text(
+                                                                text = "Add",
+                                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                                    fontSize = 12.5.sp,
+                                                                    fontWeight = FontWeight.Bold
+                                                                ),
+                                                                color = Color.White
+                                                            )
+                                                        }
+                                                    }
+                                                }
+                                            }
+                                        }
+                                    }
+
+                                    Spacer(Modifier.height(10.dp))
+                                    HorizontalDivider(thickness = 1.dp, color = innerHairline)
+                                    Spacer(Modifier.height(4.dp))
+
+                                    // Clean Bottom Action Row: Edit / Scan + Switch Spot (zero Split pill)
+                                    Row(
+                                        modifier = Modifier.fillMaxWidth(),
+                                        horizontalArrangement = Arrangement.SpaceBetween,
+                                        verticalAlignment = Alignment.CenterVertically
+                                    ) {
+                                        Row(
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .pressScaleClickable(scaleDown = 0.94f) { showCheckoutSheet = true }
+                                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                                .testTag("edit_scan_action"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                                        ) {
+                                            Icon(
+                                                imageVector = Icons.Filled.DocumentScanner,
+                                                contentDescription = null,
+                                                tint = emerald,
+                                                modifier = Modifier.size(15.dp)
+                                            )
+                                            Text(
+                                                text = "Edit / Scan Bill",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.Bold,
+                                                    fontSize = 12.5.sp
+                                                ),
+                                                color = emerald
+                                            )
+                                        }
+
+                                        Row(
+                                            modifier = Modifier
+                                                .minimumInteractiveComponentSize()
+                                                .clip(RoundedCornerShape(8.dp))
+                                                .pressScaleClickable(scaleDown = 0.94f) { showOutletPicker = true }
+                                                .padding(horizontal = 4.dp, vertical = 6.dp)
+                                                .testTag("switch_spot_hero_action"),
+                                            verticalAlignment = Alignment.CenterVertically,
+                                            horizontalArrangement = Arrangement.spacedBy(2.dp)
+                                        ) {
+                                            Text(
+                                                text = "Switch Spot",
+                                                style = MaterialTheme.typography.labelMedium.copy(
+                                                    fontWeight = FontWeight.SemiBold,
+                                                    fontSize = 12.5.sp
+                                                ),
+                                                color = secondaryInk
+                                            )
+                                            Icon(
+                                                imageVector = Icons.AutoMirrored.Filled.KeyboardArrowRight,
+                                                contentDescription = null,
+                                                tint = secondaryInk,
+                                                modifier = Modifier.size(16.dp)
+                                            )
+                                        }
+                                    }
+                                }
                             }
-                            EditorialSegmentedBar(
-                                label = card.bank,
-                                filledSegments = segments,
-                                trailingText = if (maxDiscount > 0) "$maxDiscount%" else "${card.fxMarkupPercent}% FX"
-                            )
                         }
+
+                        Spacer(Modifier.height(6.dp))
                     }
                 }
             }
 
-            // Discreet bottom arrival simulator strip
-            item {
-                Surface(
-                    modifier = Modifier.fillMaxWidth(),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
-                ) {
-                    Row(
-                        modifier = Modifier
-                            .fillMaxWidth()
-                            .padding(horizontal = 12.dp, vertical = 8.dp),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
+            // 2. Nearby Spots (Open Horizontal Strip — Harmonious 36dp Bounding Boxes)
+            if (uiState.nearbyMerchants.isNotEmpty()) {
+                item {
+                    val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+                    val primaryInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF111827) else MaterialTheme.colorScheme.onBackground
+                    val secondaryInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF4B5563) else MaterialTheme.colorScheme.onSurfaceVariant
+
+                    Column(verticalArrangement = Arrangement.spacedBy(12.dp)) {
                         Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
+                            modifier = Modifier.fillMaxWidth(),
+                            horizontalArrangement = Arrangement.SpaceBetween,
+                            verticalAlignment = Alignment.CenterVertically
                         ) {
-                            Icon(
-                                imageVector = Icons.Filled.NotificationsActive,
-                                contentDescription = null,
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(14.dp)
+                            Text(
+                                text = "Nearby Spots",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.5.sp
+                                ),
+                                color = primaryInk
                             )
                             Text(
-                                text = "Test Alert",
-                                style = MaterialTheme.typography.labelMedium,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
+                                text = "See All",
+                                style = MaterialTheme.typography.labelLarge.copy(
+                                    fontSize = 13.5.sp,
+                                    fontWeight = FontWeight.Bold
+                                ),
+                                color = MaterialTheme.colorScheme.primary,
+                                modifier = Modifier
+                                    .minimumInteractiveComponentSize()
+                                    .clip(RoundedCornerShape(6.dp))
+                                    .pressScaleClickable(scaleDown = 0.93f) { showOutletPicker = true }
+                                    .padding(horizontal = 6.dp, vertical = 4.dp)
+                                    .testTag("see_all_outlets_button")
                             )
                         }
 
-                        Row(horizontalArrangement = Arrangement.spacedBy(6.dp)) {
-                            val primarySimBrand = if (activeCountry == AppCountry.UAE) "dubai_mall" else "kfc"
-                            val primarySimLabel = if (activeCountry == AppCountry.UAE) "Simulate Dubai Mall" else "Simulate KFC"
-                            SleekPill(
-                                text = primarySimLabel,
-                                selected = false,
-                                onClick = {
-                                    haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                    onSimulateBrand(primarySimBrand)
-                                },
-                                modifier = Modifier.testTag("simulate_kfc_button")
+                        val cityScopedSpots = remember(uiState.nearbyMerchants, uiState.effectiveCity, activeCountry) {
+                            val inCity = if (activeCountry == AppCountry.PAKISTAN) {
+                                uiState.nearbyMerchants.filter { it.merchant.city.equals(uiState.effectiveCity, ignoreCase = true) }
+                            } else {
+                                uiState.nearbyMerchants
+                            }
+                            inCity.ifEmpty { uiState.nearbyMerchants }
+                                .distinctBy { it.merchant.brandId.lowercase() }
+                                .take(12)
+                        }
+
+                        LazyRow(
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
+                        ) {
+                            items(cityScopedSpots, key = { it.merchant.id }) { preview ->
+                                val m = preview.merchant
+                                val selected = m.id == activeMerchant?.id
+                                val perkLabel = when {
+                                    preview.bestWalletDiscountPercent > 0 -> "${preview.bestWalletDiscountPercent}% Off"
+                                    preview.bestMarketDiscountPercent > 0 -> "Up to ${preview.bestMarketDiscountPercent}%"
+                                    else -> preview.distanceLabel
+                                }
+
+                                Column(
+                                    modifier = Modifier
+                                        .widthIn(min = 58.dp, max = 74.dp)
+                                        .clip(RoundedCornerShape(10.dp))
+                                        .pressScaleClickable(scaleDown = 0.92f) { onSelectMerchant(m.id) }
+                                        .padding(vertical = 4.dp, horizontal = 2.dp)
+                                        .testTag("nearby_merchant_${m.id}"),
+                                    horizontalAlignment = Alignment.CenterHorizontally,
+                                    verticalArrangement = Arrangement.spacedBy(4.dp)
+                                ) {
+                                    Box(
+                                        modifier = Modifier.size(36.dp),
+                                        contentAlignment = Alignment.Center
+                                    ) {
+                                        MerchantBrandMark(
+                                            brandId = m.brandId,
+                                            brandName = m.brandName,
+                                            category = m.category,
+                                            size = 36.dp
+                                        )
+                                    }
+                                    Text(
+                                        text = m.brandName,
+                                        style = MaterialTheme.typography.labelMedium.copy(
+                                            fontSize = 11.sp,
+                                            lineHeight = 13.sp,
+                                            fontWeight = FontWeight.Bold
+                                        ),
+                                        color = primaryInk,
+                                        maxLines = 1,
+                                        overflow = TextOverflow.Ellipsis,
+                                        textAlign = TextAlign.Center
+                                    )
+                                    Text(
+                                        text = perkLabel,
+                                        style = MaterialTheme.typography.labelSmall.copy(
+                                            fontSize = 10.sp,
+                                            lineHeight = 12.sp,
+                                            fontWeight = if (selected) FontWeight.Bold else FontWeight.Medium
+                                        ),
+                                        color = if (selected) MaterialTheme.colorScheme.primary else secondaryInk,
+                                        maxLines = 1,
+                                        textAlign = TextAlign.Center
+                                    )
+                                }
+                            }
+                        }
+
+                        Spacer(Modifier.height(4.dp))
+                        HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
+                    }
+                }
+            }
+
+            // 3. Online & FX Card Ranking (High-Contrast #111827 / #4B5563, 14dp row padding)
+            val fxRanked = uiState.fxComparisonResult?.rankedCards.orEmpty().take(3)
+            item {
+                val isLight = MaterialTheme.colorScheme.background.red > 0.5f
+                val primaryInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF111827) else MaterialTheme.colorScheme.onBackground
+                val secondaryInk = if (isLight) androidx.compose.ui.graphics.Color(0xFF4B5563) else MaterialTheme.colorScheme.onSurfaceVariant
+
+                Column(modifier = Modifier.fillMaxWidth()) {
+                    Row(
+                        modifier = Modifier
+                            .fillMaxWidth()
+                            .clip(RoundedCornerShape(8.dp))
+                            .pressScaleClickable(scaleDown = 0.98f) {
+                                if (fxRanked.isEmpty()) onNavigateToCards()
+                                else onRadarModeChange(RadarMode.ONLINE_FX)
+                            }
+                            .padding(bottom = 8.dp)
+                            .testTag("open_fx_calculator_link"),
+                        horizontalArrangement = Arrangement.SpaceBetween,
+                        verticalAlignment = Alignment.CenterVertically
+                    ) {
+                        Column(modifier = Modifier.weight(1f)) {
+                            Text(
+                                text = "Online & FX Card Ranking",
+                                style = MaterialTheme.typography.titleMedium.copy(
+                                    fontWeight = FontWeight.Bold,
+                                    fontSize = 18.5.sp
+                                ),
+                                color = primaryInk
                             )
-                            if (activeCountry == AppCountry.PAKISTAN) {
-                                SleekPill(
-                                    text = "Simulate Mall",
-                                    selected = false,
-                                    onClick = {
-                                        haptic.performHapticFeedback(HapticFeedbackType.LongPress)
-                                        onSimulateBrand("carrefour")
-                                    },
-                                    modifier = Modifier.testTag("simulate_mall_button")
+                            val activeRate = uiState.settings.rateToPkr(uiState.nearMeControls.onlineCurrencyCode)
+                            val whtRate = uiState.settings.withholdingTaxPercent.let {
+                                if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+                            }
+                            Text(
+                                text = "${uiState.nearMeControls.onlineCurrencyCode} 1 ≈ PKR $activeRate • $whtRate% WHT • ${uiState.settings.lastFxSyncStatus}",
+                                style = MaterialTheme.typography.labelSmall.copy(fontSize = 11.sp),
+                                color = secondaryInk,
+                                maxLines = 1,
+                                overflow = TextOverflow.Ellipsis
+                            )
+                        }
+                        Text(
+                            text = if (fxRanked.isEmpty()) "+ Add" else "Compare",
+                            style = MaterialTheme.typography.labelLarge.copy(
+                                fontSize = 13.sp,
+                                fontWeight = FontWeight.Bold
+                            ),
+                            color = MaterialTheme.colorScheme.primary
+                        )
+                    }
+
+                    if (fxRanked.isEmpty()) {
+                        Box(
+                            modifier = Modifier
+                                .fillMaxWidth()
+                                .clip(RoundedCornerShape(8.dp))
+                                .pressScaleClickable(scaleDown = 0.98f) { onNavigateToCards() }
+                                .padding(vertical = 14.dp, horizontal = 2.dp)
+                        ) {
+                            Text(
+                                text = "Add your debit or credit cards to rank foreign FX markup, WHT tax, and online rewards.",
+                                style = MaterialTheme.typography.bodyMedium.copy(
+                                    fontSize = 13.5.sp,
+                                    lineHeight = 19.sp
+                                ),
+                                color = secondaryInk
+                            )
+                        }
+                        HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
+                    } else {
+                        fxRanked.forEachIndexed { idx, item ->
+                            val whtPct = uiState.settings.withholdingTaxPercent.let {
+                                if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+                            }
+                            val fxPct = item.card.fxMarkupPercent.let {
+                                if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+                            }
+                            val rowText = buildAnnotatedString {
+                                withStyle(SpanStyle(color = secondaryInk, fontWeight = FontWeight.SemiBold)) {
+                                    append("${idx + 1}.  ")
+                                }
+                                withStyle(
+                                    SpanStyle(
+                                        color = primaryInk,
+                                        fontWeight = FontWeight.Bold
+                                    )
+                                ) {
+                                    append("${item.card.bank} ${item.card.network}")
+                                }
+                                withStyle(SpanStyle(color = secondaryInk, fontWeight = FontWeight.Medium)) {
+                                    append(" • $fxPct% FX")
+                                    if (item.whtPkr > 0) {
+                                        append(" + $whtPct% WHT")
+                                    }
+                                    if (item.card.rewardRatePercent > 0.0) {
+                                        val cb = item.card.rewardRatePercent.let {
+                                            if (it % 1.0 == 0.0) it.toInt().toString() else it.toString()
+                                        }
+                                        append(" • $cb% back")
+                                    }
+                                    if (idx == 0) {
+                                        append(" — Best net rate")
+                                    }
+                                }
+                            }
+
+                            Row(
+                                modifier = Modifier
+                                    .fillMaxWidth()
+                                    .clip(RoundedCornerShape(8.dp))
+                                    .pressScaleClickable(scaleDown = 0.98f) { onRadarModeChange(RadarMode.ONLINE_FX) }
+                                    .padding(vertical = 14.dp, horizontal = 2.dp),
+                                horizontalArrangement = Arrangement.SpaceBetween,
+                                verticalAlignment = Alignment.CenterVertically
+                            ) {
+                                Text(
+                                    text = rowText,
+                                    style = MaterialTheme.typography.bodyLarge.copy(fontSize = 14.sp),
+                                    lineHeight = 19.sp,
+                                    modifier = Modifier
+                                        .weight(1f)
+                                        .padding(end = 10.dp)
+                                )
+                                Text(
+                                    text = "PKR ${DealNotificationHelper.formatPkr(item.netEffectiveCostPkr)}",
+                                    style = NumericBadgeStyle.copy(
+                                        fontSize = 13.sp,
+                                        fontWeight = FontWeight.Bold
+                                    ),
+                                    color = if (idx == 0) MaterialTheme.colorScheme.primary else primaryInk,
+                                    maxLines = 1
                                 )
                             }
+
+                            HorizontalDivider(
+                                thickness = 1.dp,
+                                color = bachatColors.cardBorder
+                            )
                         }
                     }
                 }
             }
         }
+    }
+
+    // Interactive Checkout, Bill Editor, Split & Receipt Scan Sheet
+    if (showStatementChecker) {
+        StatementCheckerSheet(
+            walletCards = uiState.walletCards,
+            settings = settings,
+            onDismiss = { showStatementChecker = false }
+        )
+    }
+
+    if (showCheckoutSheet && activeMerchant != null && recommendation != null) {
+        CheckoutBillEditorSheet(
+            merchant = activeMerchant,
+            recommendation = recommendation,
+            currencyCode = activeCountry.currencyCode,
+            billText = uiState.nearMeControls.billAmountText,
+            splitCount = uiState.nearMeControls.splitCount,
+            orderType = uiState.nearMeControls.orderType,
+            dayOfWeek = uiState.nearMeControls.dayOfWeek,
+            onDismiss = { showCheckoutSheet = false },
+            onBillChange = onBillAmountChange,
+            onSplitCountChange = onSplitCountChange,
+            onOrderTypeChange = onOrderTypeChange,
+            onDayChange = onDayOfWeekChange,
+            onOpenScanner = {
+                showCheckoutSheet = false
+                showReceiptScanner = true
+            },
+            onOpenOutletPicker = {
+                showCheckoutSheet = false
+                showOutletPicker = true
+            },
+            onQuickAddCard = { bank, net, type, tier ->
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onQuickAddCard(bank, net, type, tier)
+            },
+            onLogSavings = {
+                haptic.performHapticFeedback(HapticFeedbackType.LongPress)
+                onLogSavings()
+                showCheckoutSheet = false
+            }
+        )
     }
 
     if (showOutletPicker) {
@@ -550,27 +920,30 @@ fun NearMeScreen(
 
         ModalBottomSheet(
             onDismissRequest = { showOutletPicker = false },
-            sheetState = sheetState
+            sheetState = sheetState,
+            containerColor = MaterialTheme.colorScheme.surface,
+            shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
         ) {
             Column(
                 modifier = Modifier
                     .fillMaxWidth()
-                    .padding(horizontal = 16.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+                    .padding(horizontal = 20.dp),
+                verticalArrangement = Arrangement.spacedBy(12.dp)
             ) {
                 Text("Select Outlet", style = MaterialTheme.typography.titleLarge)
 
                 Surface(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(40.dp),
-                    shape = RoundedCornerShape(999.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant
+                        .height(44.dp),
+                    shape = CircleShape,
+                    color = MaterialTheme.colorScheme.surfaceVariant,
+                    border = BorderStroke(0.75.dp, bachatColors.cardBorder)
                 ) {
                     Row(
                         modifier = Modifier
                             .fillMaxSize()
-                            .padding(horizontal = 12.dp),
+                            .padding(horizontal = 14.dp),
                         verticalAlignment = Alignment.CenterVertically,
                         horizontalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
@@ -578,12 +951,12 @@ fun NearMeScreen(
                             Icons.Filled.Search,
                             contentDescription = "Search outlets",
                             tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                            modifier = Modifier.size(16.dp)
+                            modifier = Modifier.size(17.dp)
                         )
                         Box(modifier = Modifier.weight(1f)) {
                             if (outletQuery.isEmpty()) {
                                 Text(
-                                    "Search brand, city, or mall",
+                                    "Search brand, city (e.g. Attock), or mall",
                                     style = MaterialTheme.typography.bodySmall,
                                     color = MaterialTheme.colorScheme.onSurfaceVariant
                                 )
@@ -596,7 +969,7 @@ fun NearMeScreen(
                                     color = MaterialTheme.colorScheme.onSurface
                                 ),
                                 singleLine = true,
-                                cursorBrush = SolidColor(bachatColors.savingsAccent)
+                                cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
                             )
                         }
                     }
@@ -605,8 +978,7 @@ fun NearMeScreen(
                 LazyColumn(
                     modifier = Modifier
                         .fillMaxWidth()
-                        .height(360.dp),
-                    verticalArrangement = Arrangement.spacedBy(6.dp),
+                        .height(380.dp),
                     contentPadding = PaddingValues(bottom = 24.dp)
                 ) {
                     items(filteredOutlets, key = { it.merchant.id }) { preview ->
@@ -614,20 +986,19 @@ fun NearMeScreen(
                         Row(
                             modifier = Modifier
                                 .fillMaxWidth()
-                                .clip(RoundedCornerShape(12.dp))
                                 .clickable {
                                     onSelectMerchant(m.id)
                                     showOutletPicker = false
                                 }
-                                .padding(horizontal = 10.dp, vertical = 10.dp),
+                                .padding(vertical = 12.dp),
                             verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(10.dp)
+                            horizontalArrangement = Arrangement.spacedBy(12.dp)
                         ) {
-                            Icon(
-                                imageVector = categoryIcon(m.category),
-                                contentDescription = m.category,
-                                tint = MaterialTheme.colorScheme.onBackground,
-                                modifier = Modifier.size(18.dp)
+                            MerchantBrandMark(
+                                brandId = m.brandId,
+                                brandName = m.brandName,
+                                category = m.category,
+                                size = 36.dp
                             )
                             Column(modifier = Modifier.weight(1f)) {
                                 Text(
@@ -642,12 +1013,13 @@ fun NearMeScreen(
                             }
                             if (preview.bestWalletDiscountPercent > 0) {
                                 Text(
-                                    text = "${preview.bestWalletDiscountPercent}% off",
-                                    style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.Bold),
-                                    color = bachatColors.savingsAccent
+                                    text = "${preview.bestWalletDiscountPercent}% OFF",
+                                    style = NumericBadgeStyle,
+                                    color = MaterialTheme.colorScheme.primary
                                 )
                             }
                         }
+                        HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
                     }
                 }
             }
@@ -663,555 +1035,185 @@ fun NearMeScreen(
     }
 }
 
-/**
- * 3x2 compact rounded-square grid matching Screen 2 ("MY HABITS") with solid ink '+' tile.
- */
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
-private fun QuickMerchantGrid(
-    previews: List<NearbyMerchantPreview>,
-    activeMerchantId: String?,
-    onSelectMerchant: (String) -> Unit,
-    onOpenPicker: () -> Unit
-) {
-    val bachatColors = LocalBachatColors.current
-    val slots = previews.take(5)
-    val firstRow = slots.take(3)
-    val secondRow = slots.drop(3)
-
-    Column(verticalArrangement = Arrangement.spacedBy(8.dp)) {
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            firstRow.forEach { preview ->
-                MerchantGridTile(
-                    preview = preview,
-                    selected = preview.merchant.id == activeMerchantId,
-                    onClick = { onSelectMerchant(preview.merchant.id) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            repeat(3 - firstRow.size) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-        }
-
-        Row(
-            modifier = Modifier.fillMaxWidth(),
-            horizontalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            secondRow.forEach { preview ->
-                MerchantGridTile(
-                    preview = preview,
-                    selected = preview.merchant.id == activeMerchantId,
-                    onClick = { onSelectMerchant(preview.merchant.id) },
-                    modifier = Modifier.weight(1f)
-                )
-            }
-            repeat((2 - secondRow.size).coerceAtLeast(0)) {
-                Spacer(modifier = Modifier.weight(1f))
-            }
-            // Ink-black '+' tile matching Screen 2
-            Box(
-                modifier = Modifier
-                    .weight(1f)
-                    .minimumInteractiveComponentSize()
-                    .height(64.dp)
-                    .clip(RoundedCornerShape(14.dp))
-                    .background(bachatColors.inkCapsuleBg)
-                    .clickable(onClick = onOpenPicker)
-                    .testTag("see_all_outlets_button"),
-                contentAlignment = Alignment.Center
-            ) {
-                Column(
-                    horizontalAlignment = Alignment.CenterHorizontally,
-                    verticalArrangement = Arrangement.spacedBy(2.dp)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.Add,
-                        contentDescription = "All outlets",
-                        tint = bachatColors.inkCapsuleFg,
-                        modifier = Modifier.size(18.dp)
-                    )
-                    Text(
-                        text = "All Spots",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = bachatColors.inkCapsuleFg.copy(alpha = 0.85f)
-                    )
-                }
-            }
-        }
-    }
-}
-
-@Composable
-private fun MerchantGridTile(
-    preview: NearbyMerchantPreview,
-    selected: Boolean,
-    onClick: () -> Unit,
-    modifier: Modifier = Modifier
-) {
-    val bachatColors = LocalBachatColors.current
-    val m = preview.merchant
-    Surface(
-        onClick = onClick,
-        modifier = modifier
-            .height(64.dp)
-            .testTag("nearby_merchant_${m.id}"),
-        shape = RoundedCornerShape(14.dp),
-        color = if (selected) MaterialTheme.colorScheme.surface else MaterialTheme.colorScheme.surface,
-        border = BorderStroke(
-            width = if (selected) 1.4.dp else 0.8.dp,
-            color = if (selected) MaterialTheme.colorScheme.onBackground else MaterialTheme.colorScheme.outline
-        )
-    ) {
-        Column(
-            modifier = Modifier
-                .fillMaxSize()
-                .padding(horizontal = 8.dp, vertical = 6.dp),
-            horizontalAlignment = Alignment.CenterHorizontally,
-            verticalArrangement = Arrangement.Center
-        ) {
-            Text(
-                text = m.brandName,
-                style = MaterialTheme.typography.labelLarge,
-                color = MaterialTheme.colorScheme.onSurface,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis,
-                textAlign = TextAlign.Center
-            )
-            Text(
-                text = if (preview.bestWalletDiscountPercent > 0) "${preview.bestWalletDiscountPercent}% off" else m.city,
-                style = MaterialTheme.typography.labelSmall,
-                color = if (preview.bestWalletDiscountPercent > 0) bachatColors.savingsAccent else MaterialTheme.colorScheme.onSurfaceVariant,
-                maxLines = 1,
-                overflow = TextOverflow.Ellipsis
-            )
-        }
-    }
-}
-
-@Composable
-private fun SmartVerdictPass(
-    merchantName: String,
-    branchAndCity: String,
-    category: String,
+private fun CheckoutBillEditorSheet(
+    merchant: MerchantLocation,
+    recommendation: RecommendationResult,
     currencyCode: String,
-    rateToPkr: Double,
     billText: String,
     splitCount: Int,
     orderType: OrderType,
     dayOfWeek: DayOfWeek,
-    bestMatch: WalletCardMatch?,
-    otherMatches: List<WalletCardMatch>,
-    travelFxResult: FxRecommendationResult?,
-    onOpenOutletPicker: () -> Unit,
+    onDismiss: () -> Unit,
     onBillChange: (String) -> Unit,
     onSplitCountChange: (Int) -> Unit,
     onOrderTypeChange: (OrderType) -> Unit,
-    onDayCycle: () -> Unit,
-    onLogSavings: () -> Unit,
-    onManageCards: () -> Unit
+    onDayChange: (DayOfWeek) -> Unit,
+    onOpenScanner: () -> Unit,
+    onOpenOutletPicker: () -> Unit,
+    onQuickAddCard: (bank: String, network: String, type: String, tier: String) -> Unit,
+    onLogSavings: () -> Unit
 ) {
     val bachatColors = LocalBachatColors.current
-    val context = LocalContext.current
+    val sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+    val bestMatch = recommendation.bestWalletMatch
     val presets = if (currencyCode.equals("PKR", true)) pkrBillPresets else foreignBillPresets
+    val rawBill = billText.toIntOrNull() ?: 0
+    val netPayable = bestMatch?.netPayableAmount ?: rawBill
+    val perPerson = netPayable.toDouble() / splitCount.coerceAtLeast(1)
 
-    Surface(
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("best_wallet_verdict_card"),
-        shape = RoundedCornerShape(16.dp),
-        color = MaterialTheme.colorScheme.surface,
-        border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+    ModalBottomSheet(
+        onDismissRequest = onDismiss,
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 18.dp, topEnd = 18.dp)
     ) {
         Column(
-            modifier = Modifier.padding(14.dp),
-            verticalArrangement = Arrangement.spacedBy(10.dp)
+            modifier = Modifier
+                .fillMaxWidth()
+                .verticalScroll(rememberScrollState())
+                .padding(horizontal = 22.dp, vertical = 8.dp),
+            verticalArrangement = Arrangement.spacedBy(14.dp)
         ) {
             Row(
                 modifier = Modifier.fillMaxWidth(),
                 horizontalArrangement = Arrangement.SpaceBetween,
                 verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(9.dp),
-                    modifier = Modifier
-                        .weight(1f)
-                        .clip(RoundedCornerShape(10.dp))
-                        .clickable(onClick = onOpenOutletPicker)
-                        .testTag("merchant_picker_trigger")
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = categoryIcon(category),
-                            contentDescription = category,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Column(modifier = Modifier.weight(1f)) {
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(3.dp)
-                        ) {
-                            Text(text = merchantName, style = MaterialTheme.typography.titleMedium)
-                            Icon(
-                                imageVector = Icons.Filled.KeyboardArrowDown,
-                                contentDescription = "Switch outlet",
-                                tint = MaterialTheme.colorScheme.onSurfaceVariant,
-                                modifier = Modifier.size(15.dp)
-                            )
-                        }
-                        Text(
-                            text = branchAndCity,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant,
-                            maxLines = 1,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                }
-
-                Box(
-                    modifier = Modifier
-                        .minimumInteractiveComponentSize()
-                        .height(26.dp)
-                        .clip(RoundedCornerShape(999.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant)
-                        .clickable(onClick = onDayCycle)
-                        .padding(horizontal = 10.dp)
-                        .testTag("day_cycle_pill"),
-                    contentAlignment = Alignment.Center
-                ) {
+                Column(modifier = Modifier.weight(1f)) {
                     Text(
-                        text = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US),
-                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                        color = MaterialTheme.colorScheme.onSurface
+                        text = "${merchant.brandName} Checkout",
+                        style = MaterialTheme.typography.titleLarge
+                    )
+                    Text(
+                        text = "${merchant.branchName} • ${merchant.city}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        modifier = Modifier.clickable(onClick = onOpenOutletPicker)
                     )
                 }
+
+                SleekPill(
+                    text = "Scan Receipt",
+                    selected = false,
+                    onClick = onOpenScanner,
+                    modifier = Modifier.testTag("scan_receipt_button")
+                )
+            }
+
+            HorizontalDivider(color = bachatColors.cardBorder)
+
+            // Bill Amount Row + Presets
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Text(
+                    text = "Bill Amount ($currencyCode)",
+                    style = MaterialTheme.typography.titleSmall
+                )
+                BasicTextField(
+                    value = billText,
+                    onValueChange = onBillChange,
+                    modifier = Modifier
+                        .width(100.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 12.dp, vertical = 8.dp)
+                        .testTag("bill_amount_input"),
+                    textStyle = NumericBadgeStyle.copy(
+                        fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.End
+                    ),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
+                )
             }
 
             Row(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(9.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant)
-                    .padding(3.dp),
-                horizontalArrangement = Arrangement.spacedBy(3.dp)
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
             ) {
-                OrderType.entries.forEach { option ->
-                    val selected = option == orderType
-                    Box(
-                        modifier = Modifier
-                            .weight(1f)
-                            .minimumInteractiveComponentSize()
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(7.dp))
-                            .background(if (selected) MaterialTheme.colorScheme.surface else Color.Transparent)
-                            .clickable { onOrderTypeChange(option) }
-                            .testTag("order_type_${option.name.lowercase()}"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = option.displayName,
-                            style = MaterialTheme.typography.labelSmall.copy(
-                                fontWeight = if (selected) FontWeight.SemiBold else FontWeight.Medium
-                            ),
-                            color = if (selected) MaterialTheme.colorScheme.onSurface
-                            else MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
-                }
-            }
-
-            Column(
-                modifier = Modifier
-                    .fillMaxWidth()
-                    .clip(RoundedCornerShape(10.dp))
-                    .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                    .padding(horizontal = 10.dp, vertical = 8.dp),
-                verticalArrangement = Arrangement.spacedBy(7.dp)
-            ) {
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Bill",
-                            style = MaterialTheme.typography.labelMedium,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        if (!currencyCode.equals("PKR", true)) {
-                            val rawAmt = billText.toDoubleOrNull() ?: 0.0
-                            val pkrEq = (rawAmt * rateToPkr).roundToInt()
-                            Text(
-                                text = "≈ PKR ${DealNotificationHelper.formatPkr(pkrEq)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = bachatColors.savingsAccent
-                            )
-                        }
-                    }
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        Text(
-                            text = currencyCode,
-                            style = NumericBadgeStyle,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        BasicTextField(
-                            value = billText,
-                            onValueChange = onBillChange,
-                            modifier = Modifier
-                                .width(72.dp)
-                                .testTag("bill_amount_input"),
-                            textStyle = NumericBadgeStyle.copy(
-                                color = MaterialTheme.colorScheme.onSurface,
-                                fontWeight = FontWeight.Bold
-                            ),
-                            singleLine = true,
-                            keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
-                            cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground)
-                        )
-                    }
-                }
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .horizontalScroll(rememberScrollState()),
-                    horizontalArrangement = Arrangement.spacedBy(6.dp)
-                ) {
-                    presets.forEach { (amount, label) ->
-                        val active = billText == amount
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .height(24.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(
-                                    if (active) bachatColors.inkCapsuleBg
-                                    else MaterialTheme.colorScheme.surface
-                                )
-                                .clickable { onBillChange(amount) }
-                                .padding(horizontal = 10.dp)
-                                .testTag("bill_preset_$amount"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = label,
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = if (active) bachatColors.inkCapsuleFg else MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-                }
-            }
-
-            if (bestMatch != null && bestMatch.savedAmount > 0) {
-                WalletCardCompactTile(
-                    card = bestMatch.card,
-                    badgeText = "${bestMatch.deal.discountPercent}% OFF",
-                    onClick = onManageCards
-                )
-
-                Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column {
-                        Text(
-                            text = "Pay ${DealNotificationHelper.formatMoney(bestMatch.netPayableAmount, currencyCode)}",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "Save ${DealNotificationHelper.formatMoney(bestMatch.savedAmount, currencyCode)}",
-                            style = NumericHeroStyle,
-                            color = bachatColors.savingsAccent
-                        )
-                    }
-
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(34.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(bachatColors.inkCapsuleBg)
-                            .clickable(onClick = onLogSavings)
-                            .padding(horizontal = 15.dp)
-                            .testTag("log_savings_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Log Saved",
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = bachatColors.inkCapsuleFg
-                        )
-                    }
-                }
-
-                // Compact Group Bill Splitter (Split ÷)
-                val rawBillVal = billText.toIntOrNull() ?: 0
-                val netPayable = bestMatch.netPayableAmount.coerceAtLeast(0)
-                val perPerson = (netPayable.toDouble() / splitCount.coerceAtLeast(1)).roundToInt()
-
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.55f))
-                        .padding(horizontal = 10.dp, vertical = 6.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
-                ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = if (splitCount > 1) {
-                                "Each pays ${DealNotificationHelper.formatMoney(perPerson, currencyCode)} (÷ $splitCount)"
-                            } else {
-                                "Group Bill Splitter (÷)"
-                            },
-                            style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                            color = MaterialTheme.colorScheme.onSurface
-                        )
-                        if (splitCount > 1) {
-                            Text(
-                                text = "After ${bestMatch.deal.discountPercent}% off on ${DealNotificationHelper.formatMoney(rawBillVal, currencyCode)}",
-                                style = MaterialTheme.typography.labelSmall,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                        }
-                    }
-
-                    Row(
-                        verticalAlignment = Alignment.CenterVertically,
-                        horizontalArrangement = Arrangement.spacedBy(2.dp)
-                    ) {
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(MaterialTheme.colorScheme.surface)
-                                .clickable { onSplitCountChange((splitCount - 1).coerceAtLeast(1)) }
-                                .testTag("split_decrement_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(Icons.Filled.Remove, contentDescription = "Decrease split", modifier = Modifier.size(14.dp))
-                        }
-
-                        Text(
-                            text = "÷$splitCount",
-                            style = NumericBadgeStyle,
-                            modifier = Modifier.padding(horizontal = 6.dp)
-                        )
-
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .size(26.dp)
-                                .clip(CircleShape)
-                                .background(bachatColors.inkCapsuleBg)
-                                .clickable { onSplitCountChange(splitCount + 1) }
-                                .testTag("split_increment_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Icon(
-                                Icons.Filled.Add,
-                                contentDescription = "Increase split",
-                                tint = bachatColors.inkCapsuleFg,
-                                modifier = Modifier.size(14.dp)
-                            )
-                        }
-
-                        if (splitCount > 1) {
-                            IconButton(
-                                onClick = {
-                                    val shareBody = "$merchantName Bill Split ($splitCount ways)\n" +
-                                        "Total: ${DealNotificationHelper.formatMoney(rawBillVal, currencyCode)}\n" +
-                                        "Paid via ${bestMatch.card.shortTitle} (${bestMatch.deal.discountPercent}% off): " +
-                                        "${DealNotificationHelper.formatMoney(netPayable, currencyCode)}\n" +
-                                        "Each pays: ${DealNotificationHelper.formatMoney(perPerson, currencyCode)}"
-                                    val intent = Intent(Intent.ACTION_SEND).apply {
-                                        type = "text/plain"
-                                        putExtra(Intent.EXTRA_TEXT, shareBody)
-                                    }
-                                    context.startActivity(Intent.createChooser(intent, "Share Split"))
-                                },
-                                modifier = Modifier.testTag("share_bill_split_button")
-                            ) {
-                                Icon(
-                                    imageVector = Icons.Filled.Share,
-                                    contentDescription = "Share bill split",
-                                    tint = MaterialTheme.colorScheme.onBackground,
-                                    modifier = Modifier.size(15.dp)
-                                )
-                            }
-                        }
-                    }
-                }
-
-                if (otherMatches.isNotEmpty()) {
-                    Text(
-                        text = "Also works: ${otherMatches.first().card.shortTitle} (${DealNotificationHelper.formatMoney(otherMatches.first().savedAmount, currencyCode)})",
-                        style = MaterialTheme.typography.labelSmall,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
+                presets.forEach { (amt, label) ->
+                    SleekPill(
+                        text = label,
+                        selected = billText == amt,
+                        onClick = { onBillChange(amt) },
+                        modifier = Modifier.testTag("bill_preset_$amt")
                     )
                 }
-            } else if (travelFxResult != null && travelFxResult.bestCard != null) {
-                val bestFx = travelFxResult.bestCard
-                WalletCardCompactTile(
-                    card = bestFx.card,
-                    badgeText = "${bestFx.card.fxMarkupPercent}% FX",
-                    onClick = onManageCards
-                )
+            }
 
+            // Split Count Stepper
+            Row(
+                modifier = Modifier.fillMaxWidth(),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
+            ) {
+                Column {
+                    Text("Split Bill", style = MaterialTheme.typography.titleSmall)
+                    Text(
+                        text = "${formatExactMoney(perPerson, currencyCode)} / person",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
                 Row(
-                    modifier = Modifier.fillMaxWidth(),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                    verticalAlignment = Alignment.CenterVertically,
+                    horizontalArrangement = Arrangement.spacedBy(8.dp)
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Net PKR Cost (incl. FX & WHT)",
-                            style = MaterialTheme.typography.labelSmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                        Text(
-                            text = "PKR ${DealNotificationHelper.formatPkr(bestFx.netEffectiveCostPkr)}",
-                            style = NumericHeroStyle,
-                            color = bachatColors.savingsAccent
-                        )
+                    IconButton(
+                        onClick = { onSplitCountChange((splitCount - 1).coerceAtLeast(1)) },
+                        modifier = Modifier.testTag("split_decrement_button")
+                    ) {
+                        Icon(Icons.Filled.Remove, contentDescription = "Decrease split")
                     }
-                    if (travelFxResult.savingsVsWorstCardPkr > 0 && travelFxResult.worstCard != null) {
-                        Box(
-                            modifier = Modifier
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(bachatColors.savingsContainer)
-                                .padding(horizontal = 9.dp, vertical = 4.dp)
-                        ) {
-                            Text(
-                                text = "Saves PKR ${DealNotificationHelper.formatPkr(travelFxResult.savingsVsWorstCardPkr)} vs ${travelFxResult.worstCard.card.bank}",
-                                style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.SemiBold),
-                                color = bachatColors.onSavingsContainer
-                            )
-                        }
+                    Text(
+                        text = "÷$splitCount",
+                        style = NumericBadgeStyle.copy(fontSize = 16.sp)
+                    )
+                    IconButton(
+                        onClick = { onSplitCountChange(splitCount + 1) },
+                        modifier = Modifier.testTag("split_increment_button")
+                    ) {
+                        Icon(Icons.Filled.Add, contentDescription = "Increase split")
                     }
                 }
-            } else {
+            }
+
+            // Order Type + Day
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .horizontalScroll(rememberScrollState()),
+                horizontalArrangement = Arrangement.spacedBy(6.dp)
+            ) {
+                OrderType.entries.forEach { opt ->
+                    SleekPill(
+                        text = opt.displayName,
+                        selected = opt == orderType,
+                        onClick = { onOrderTypeChange(opt) },
+                        modifier = Modifier.testTag("order_type_${opt.name.lowercase()}")
+                    )
+                }
+                SleekPill(
+                    text = dayOfWeek.getDisplayName(TextStyle.SHORT, Locale.US),
+                    selected = true,
+                    onClick = {
+                        val days = DayOfWeek.entries
+                        onDayChange(days[(dayOfWeek.ordinal + 1) % days.size])
+                    },
+                    modifier = Modifier.testTag("day_cycle_pill")
+                )
+            }
+
+            if (recommendation.betterUnownedOptions.isNotEmpty()) {
+                val topOpt = recommendation.betterUnownedOptions.first()
+                HorizontalDivider(color = bachatColors.cardBorder)
                 Row(
                     modifier = Modifier.fillMaxWidth(),
                     horizontalArrangement = Arrangement.SpaceBetween,
@@ -1219,42 +1221,54 @@ private fun SmartVerdictPass(
                 ) {
                     Column(modifier = Modifier.weight(1f)) {
                         Text(
-                            text = "No matching wallet card",
-                            style = MaterialTheme.typography.titleSmall
+                            text = "Higher deal: ${topOpt.recommendedCardTitle}",
+                            style = MaterialTheme.typography.labelLarge
                         )
                         Text(
-                            text = if (bestMatch != null && !bestMatch.meetsMinSpend) {
-                                "Min spend ${DealNotificationHelper.formatMoney(bestMatch.deal.minSpendAmount, currencyCode)}"
-                            } else {
-                                "Add a partner card in Wallet"
-                            },
+                            text = "${topOpt.deal.discountPercent}% off • Saves ${DealNotificationHelper.formatMoney(topOpt.savedAmount, currencyCode)}",
                             style = MaterialTheme.typography.bodySmall,
                             color = MaterialTheme.colorScheme.onSurfaceVariant
                         )
                     }
                     TextButton(
-                        onClick = onManageCards,
-                        modifier = Modifier.testTag("add_matching_card_cta")
+                        onClick = {
+                            val net = topOpt.deal.eligibleNetworks.firstOrNull() ?: "Visa"
+                            val typ = topOpt.deal.eligibleTypes.firstOrNull() ?: "Credit"
+                            val tier = topOpt.deal.eligibleTiers.firstOrNull() ?: "Platinum"
+                            onQuickAddCard(topOpt.deal.bank, net, typ, tier)
+                        }
                     ) {
-                        Text("Wallet")
-                        Spacer(Modifier.width(4.dp))
-                        Icon(Icons.Filled.ArrowForward, contentDescription = null, modifier = Modifier.size(14.dp))
+                        Text("+ Add Card")
                     }
                 }
+            }
+
+            if (bestMatch != null && bestMatch.savedAmount > 0) {
+                SapphireGradientButton(
+                    text = "Log ${DealNotificationHelper.formatMoney(bestMatch.savedAmount, currencyCode)} Saved",
+                    onClick = onLogSavings,
+                    modifier = Modifier
+                        .padding(bottom = 18.dp)
+                        .testTag("log_savings_button")
+                )
+            } else {
+                Spacer(Modifier.height(12.dp))
             }
         }
     }
 }
 
 @Composable
-private fun OnlineFxCheckerSection(
+private fun OnlineFxEditorSection(
     uiState: BachatUiState,
+    onBackToInStore: () -> Unit,
     onSelectOnlineBrand: (String) -> Unit,
     onAmountChange: (String) -> Unit,
     onCurrencyChange: (String) -> Unit,
     onLogFxSavings: () -> Unit,
     onManageCards: () -> Unit,
-    onQuickAddCard: (bank: String, network: String, type: String, tier: String) -> Unit
+    onQuickAddCard: (bank: String, network: String, type: String, tier: String) -> Unit,
+    onOpenStatementChecker: () -> Unit
 ) {
     val bachatColors = LocalBachatColors.current
     val controls = uiState.nearMeControls
@@ -1263,7 +1277,55 @@ private fun OnlineFxCheckerSection(
         ?: globalOnlineMerchants.first()
     val rate = uiState.settings.rateToPkr(controls.onlineCurrencyCode)
 
-    Column(verticalArrangement = Arrangement.spacedBy(10.dp)) {
+    Column(
+        modifier = Modifier
+            .fillMaxWidth()
+            .testTag("online_fx_verdict_card"),
+        verticalArrangement = Arrangement.spacedBy(18.dp)
+    ) {
+        Row(
+            modifier = Modifier
+                .clip(RoundedCornerShape(6.dp))
+                .clickable(onClick = onBackToInStore)
+                .padding(vertical = 4.dp),
+            verticalAlignment = Alignment.CenterVertically,
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
+        ) {
+            Icon(
+                imageVector = Icons.AutoMirrored.Filled.ArrowBack,
+                contentDescription = "Back to In-Store Radar",
+                tint = MaterialTheme.colorScheme.primary,
+                modifier = Modifier.size(16.dp)
+            )
+            Text(
+                text = "Back to In-Store Radar",
+                style = MaterialTheme.typography.labelLarge,
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        Column(verticalArrangement = Arrangement.spacedBy(4.dp)) {
+            Text(
+                text = "Online & FX Calculator",
+                style = EditorialSerifHeroStyle,
+                color = MaterialTheme.colorScheme.onBackground
+            )
+            Text(
+                text = "${selectedBrand.brandName} • 1 ${controls.onlineCurrencyCode} ≈ PKR $rate • ${uiState.settings.withholdingTaxPercent}% WHT",
+                style = MaterialTheme.typography.bodyMedium,
+                color = MaterialTheme.colorScheme.onSurfaceVariant
+            )
+            Text(
+                text = "FX Feed: ${uiState.settings.lastFxSyncStatus}",
+                style = MaterialTheme.typography.labelSmall,
+                color = if (uiState.settings.lastFxSyncStatus.startsWith("Live")) {
+                    MaterialTheme.colorScheme.primary
+                } else {
+                    MaterialTheme.colorScheme.onSurfaceVariant
+                }
+            )
+        }
+
         Row(
             modifier = Modifier
                 .fillMaxWidth()
@@ -1275,401 +1337,210 @@ private fun OnlineFxCheckerSection(
                     text = preset.brandName,
                     selected = preset.brandId == controls.selectedOnlineBrandId,
                     onClick = { onSelectOnlineBrand(preset.brandId) },
-                    modifier = Modifier.testTag("online_merchant_${preset.brandId}"),
-                    selectedBg = bachatColors.inkCapsuleBg,
-                    selectedFg = bachatColors.inkCapsuleFg
+                    modifier = Modifier.testTag("online_merchant_${preset.brandId}")
                 )
             }
         }
 
-        Surface(
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.SpaceBetween,
+            verticalAlignment = Alignment.CenterVertically
+        ) {
+            Column {
+                Text("Spend Amount", style = MaterialTheme.typography.titleSmall)
+                if (fxResult != null && !controls.onlineCurrencyCode.equals("PKR", true)) {
+                    Text(
+                        text = "Base ≈ PKR ${DealNotificationHelper.formatPkr(fxResult.basePkr)}",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
+                }
+            }
+            Row(
+                verticalAlignment = Alignment.CenterVertically,
+                horizontalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                Text(
+                    text = controls.onlineCurrencyCode,
+                    style = NumericBadgeStyle,
+                    color = MaterialTheme.colorScheme.primary
+                )
+                BasicTextField(
+                    value = controls.onlineAmountText,
+                    onValueChange = onAmountChange,
+                    modifier = Modifier
+                        .width(92.dp)
+                        .clip(RoundedCornerShape(8.dp))
+                        .background(MaterialTheme.colorScheme.surfaceVariant)
+                        .padding(horizontal = 10.dp, vertical = 6.dp)
+                        .testTag("online_fx_amount_input"),
+                    textStyle = NumericBadgeStyle.copy(
+                        fontSize = 18.sp,
+                        color = MaterialTheme.colorScheme.onSurface,
+                        textAlign = TextAlign.End
+                    ),
+                    singleLine = true,
+                    keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
+                    cursorBrush = SolidColor(MaterialTheme.colorScheme.primary)
+                )
+            }
+        }
+
+        Row(
             modifier = Modifier
                 .fillMaxWidth()
-                .testTag("online_fx_verdict_card"),
-            shape = RoundedCornerShape(16.dp),
-            color = MaterialTheme.colorScheme.surface,
-            border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                .horizontalScroll(rememberScrollState()),
+            horizontalArrangement = Arrangement.spacedBy(6.dp)
         ) {
-            Column(
-                modifier = Modifier.padding(14.dp),
-                verticalArrangement = Arrangement.spacedBy(10.dp)
+            onlineCurrencies.forEach { curr ->
+                SleekPill(
+                    text = curr,
+                    selected = controls.onlineCurrencyCode == curr,
+                    onClick = { onCurrencyChange(curr) },
+                    modifier = Modifier.testTag("online_curr_${curr.lowercase()}")
+                )
+            }
+        }
+
+        if (fxResult != null && fxResult.bestCard != null) {
+            val best = fxResult.bestCard
+            Row(
+                modifier = Modifier
+                    .fillMaxWidth()
+                    .clickable(onClick = onManageCards),
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp)
-                ) {
-                    Box(
-                        modifier = Modifier
-                            .size(32.dp)
-                            .clip(CircleShape)
-                            .background(MaterialTheme.colorScheme.surfaceVariant),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Icon(
-                            imageVector = Icons.Filled.CurrencyExchange,
-                            contentDescription = null,
-                            tint = MaterialTheme.colorScheme.onBackground,
-                            modifier = Modifier.size(16.dp)
-                        )
-                    }
-                    Column {
-                        Text(selectedBrand.brandName, style = MaterialTheme.typography.titleMedium)
-                        Text(
-                            text = "1 ${controls.onlineCurrencyCode} ≈ PKR $rate • ${uiState.settings.withholdingTaxPercent}% WHT",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = MaterialTheme.colorScheme.onSurfaceVariant
-                        )
-                    }
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Use ${best.card.bank} ${best.card.network}",
+                        style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold)
+                    )
+                    Text(
+                        text = "Total Cost PKR ${DealNotificationHelper.formatPkr(best.netEffectiveCostPkr)}" +
+                            if (fxResult.savingsVsWorstCardPkr > 0) " • Saves PKR ${DealNotificationHelper.formatPkr(fxResult.savingsVsWorstCardPkr)}" else "",
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.primary
+                    )
                 }
+                CardMiniThumbnail(card = best.card)
+            }
 
-                Column(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .clip(RoundedCornerShape(10.dp))
-                        .background(MaterialTheme.colorScheme.surfaceVariant.copy(alpha = 0.7f))
-                        .padding(horizontal = 10.dp, vertical = 8.dp),
-                    verticalArrangement = Arrangement.spacedBy(7.dp)
-                ) {
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
-                        horizontalArrangement = Arrangement.SpaceBetween,
-                        verticalAlignment = Alignment.CenterVertically
-                    ) {
-                        Column {
-                            Text("Spend Amount", style = MaterialTheme.typography.labelMedium)
-                            if (fxResult != null && !controls.onlineCurrencyCode.equals("PKR", true)) {
-                                Text(
-                                    text = "Base ≈ PKR ${DealNotificationHelper.formatPkr(fxResult.basePkr)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = bachatColors.savingsAccent
-                                )
-                            }
-                        }
-                        Row(
-                            verticalAlignment = Alignment.CenterVertically,
-                            horizontalArrangement = Arrangement.spacedBy(6.dp)
-                        ) {
-                            Text(
-                                text = controls.onlineCurrencyCode,
-                                style = NumericBadgeStyle,
-                                color = MaterialTheme.colorScheme.onSurfaceVariant
-                            )
-                            BasicTextField(
-                                value = controls.onlineAmountText,
-                                onValueChange = onAmountChange,
-                                modifier = Modifier
-                                    .width(70.dp)
-                                    .testTag("online_fx_amount_input"),
-                                textStyle = NumericBadgeStyle.copy(
-                                    color = MaterialTheme.colorScheme.onSurface,
-                                    fontWeight = FontWeight.Bold
-                                ),
-                                singleLine = true,
-                                keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Decimal),
-                                cursorBrush = SolidColor(MaterialTheme.colorScheme.onBackground)
-                            )
-                        }
-                    }
+            SapphireGradientButton(
+                text = "Log FX Spend",
+                onClick = onLogFxSavings,
+                modifier = Modifier.testTag("log_fx_savings_button")
+            )
+        }
 
+        Row(
+            modifier = Modifier
+                .fillMaxWidth()
+                .clip(RoundedCornerShape(8.dp))
+                .pressScaleClickable(scaleDown = 0.97f, onClick = onOpenStatementChecker)
+                .padding(vertical = 8.dp)
+                .testTag("open_statement_checker_button"),
+            horizontalArrangement = Arrangement.Center
+        ) {
+            Text(
+                text = "Check Bank Statement Spread →",
+                style = MaterialTheme.typography.labelLarge.copy(fontWeight = FontWeight.Bold),
+                color = MaterialTheme.colorScheme.primary
+            )
+        }
+
+        if (fxResult != null && fxResult.rankedCards.isNotEmpty()) {
+            Column(modifier = Modifier.fillMaxWidth()) {
+                Text(
+                    text = "Wallet Ranking",
+                    style = MaterialTheme.typography.titleMedium.copy(fontWeight = FontWeight.SemiBold),
+                    modifier = Modifier.padding(bottom = 6.dp)
+                )
+                fxResult.rankedCards.forEachIndexed { idx, item ->
                     Row(
                         modifier = Modifier
                             .fillMaxWidth()
-                            .horizontalScroll(rememberScrollState()),
-                        horizontalArrangement = Arrangement.spacedBy(6.dp)
-                    ) {
-                        onlineCurrencies.forEach { curr ->
-                            SleekPill(
-                                text = curr,
-                                selected = controls.onlineCurrencyCode == curr,
-                                onClick = { onCurrencyChange(curr) },
-                                modifier = Modifier.testTag("online_curr_${curr.lowercase()}"),
-                                selectedBg = bachatColors.inkCapsuleBg,
-                                selectedFg = bachatColors.inkCapsuleFg
-                            )
-                        }
-                    }
-                }
-
-                if (fxResult != null && fxResult.bestCard != null) {
-                    val best = fxResult.bestCard
-                    WalletCardCompactTile(
-                        card = best.card,
-                        badgeText = best.matchedDeal?.let { "${it.discountPercent}% DEAL" } ?: "${best.card.fxMarkupPercent}% FX",
-                        onClick = onManageCards
-                    )
-
-                    Row(
-                        modifier = Modifier.fillMaxWidth(),
+                            .padding(vertical = 11.dp),
                         horizontalArrangement = Arrangement.SpaceBetween,
                         verticalAlignment = Alignment.CenterVertically
                     ) {
                         Column(modifier = Modifier.weight(1f)) {
                             Text(
-                                text = "Cheapest Net Cost",
+                                text = "${idx + 1}. ${item.card.shortTitle}",
+                                style = MaterialTheme.typography.bodyLarge.copy(fontWeight = FontWeight.SemiBold),
+                                color = if (idx == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+                            )
+                            Text(
+                                text = buildString {
+                                    append("${item.card.fxMarkupPercent}% FX (+PKR ${item.fxFeePkr})")
+                                    if (item.whtPkr > 0) append(" • WHT +${item.whtPkr}")
+                                    if (item.dealOrRewardSavingsPkr > 0) append(" • Back -${item.dealOrRewardSavingsPkr}")
+                                },
                                 style = MaterialTheme.typography.bodySmall,
                                 color = MaterialTheme.colorScheme.onSurfaceVariant
                             )
-                            Text(
-                                text = "PKR ${DealNotificationHelper.formatPkr(best.netEffectiveCostPkr)}",
-                                style = NumericHeroStyle,
-                                color = bachatColors.savingsAccent
-                            )
-                            if (fxResult.savingsVsWorstCardPkr > 0 && fxResult.worstCard != null) {
-                                Text(
-                                    text = "Saves PKR ${DealNotificationHelper.formatPkr(fxResult.savingsVsWorstCardPkr)} vs ${fxResult.worstCard.card.bank}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = bachatColors.savingsAccent
-                                )
-                            }
                         }
-
-                        Box(
-                            modifier = Modifier
-                                .minimumInteractiveComponentSize()
-                                .height(34.dp)
-                                .clip(RoundedCornerShape(999.dp))
-                                .background(bachatColors.inkCapsuleBg)
-                                .clickable(onClick = onLogFxSavings)
-                                .padding(horizontal = 15.dp)
-                                .testTag("log_fx_savings_button"),
-                            contentAlignment = Alignment.Center
-                        ) {
-                            Text(
-                                text = "Log FX",
-                                style = MaterialTheme.typography.labelMedium.copy(fontWeight = FontWeight.SemiBold),
-                                color = bachatColors.inkCapsuleFg
-                            )
-                        }
+                        Text(
+                            text = "PKR ${DealNotificationHelper.formatPkr(item.netEffectiveCostPkr)}",
+                            style = NumericBadgeStyle,
+                            color = if (idx == 0) MaterialTheme.colorScheme.primary else MaterialTheme.colorScheme.onBackground
+                        )
                     }
-                }
-            }
-        }
-
-        if (fxResult != null && fxResult.rankedCards.isNotEmpty()) {
-            Surface(
-                modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(16.dp),
-                color = MaterialTheme.colorScheme.surface,
-                border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
-            ) {
-                Column(modifier = Modifier.padding(12.dp), verticalArrangement = Arrangement.spacedBy(7.dp)) {
-                    Text(
-                        text = "Wallet Cost Comparison",
-                        style = MaterialTheme.typography.labelLarge,
-                        color = MaterialTheme.colorScheme.onSurfaceVariant
-                    )
-                    fxResult.rankedCards.forEachIndexed { idx, item ->
-                        Row(
-                            modifier = Modifier
-                                .fillMaxWidth()
-                                .padding(vertical = 3.dp),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${idx + 1}. ${item.card.shortTitle}",
-                                    style = MaterialTheme.typography.titleSmall,
-                                    color = if (idx == 0) bachatColors.savingsAccent else MaterialTheme.colorScheme.onSurface
-                                )
-                                Text(
-                                    text = buildString {
-                                        append("FX ${item.card.fxMarkupPercent}% (+PKR ${item.fxFeePkr})")
-                                        if (item.whtPkr > 0) append(" • WHT +${item.whtPkr}")
-                                        if (item.dealOrRewardSavingsPkr > 0) append(" • Back -${item.dealOrRewardSavingsPkr}")
-                                    },
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = MaterialTheme.colorScheme.onSurfaceVariant
-                                )
-                            }
-                            Text(
-                                text = "PKR ${DealNotificationHelper.formatPkr(item.netEffectiveCostPkr)}",
-                                style = NumericBadgeStyle,
-                                color = if (idx == 0) bachatColors.savingsAccent else MaterialTheme.colorScheme.onSurface
-                            )
-                        }
-                        if (idx < fxResult.rankedCards.lastIndex) {
-                            HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                        }
+                    if (idx < fxResult.rankedCards.lastIndex) {
+                        HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
                     }
                 }
             }
         }
 
         fxResult?.betterUnownedOption?.let { opt ->
-            Surface(
+            HorizontalDivider(thickness = 1.dp, color = bachatColors.cardBorder)
+            Row(
                 modifier = Modifier.fillMaxWidth(),
-                shape = RoundedCornerShape(14.dp),
-                color = bachatColors.missedDealContainer
+                horizontalArrangement = Arrangement.SpaceBetween,
+                verticalAlignment = Alignment.CenterVertically
             ) {
-                Row(
-                    modifier = Modifier
-                        .fillMaxWidth()
-                        .padding(horizontal = 12.dp, vertical = 9.dp),
-                    horizontalArrangement = Arrangement.SpaceBetween,
-                    verticalAlignment = Alignment.CenterVertically
+                Column(modifier = Modifier.weight(1f)) {
+                    Text(
+                        text = "Lower FX option: ${opt.recommendedCardTitle}",
+                        style = MaterialTheme.typography.labelLarge
+                    )
+                    Text(
+                        text = opt.deal.notes,
+                        style = MaterialTheme.typography.bodySmall,
+                        color = MaterialTheme.colorScheme.onSurfaceVariant,
+                        maxLines = 2,
+                        overflow = TextOverflow.Ellipsis
+                    )
+                }
+                TextButton(
+                    onClick = {
+                        val net = opt.deal.eligibleNetworks.firstOrNull() ?: "Visa"
+                        val typ = opt.deal.eligibleTypes.firstOrNull() ?: "Debit"
+                        val tier = opt.deal.eligibleTiers.firstOrNull() ?: "Classic"
+                        onQuickAddCard(opt.deal.bank, net, typ, tier)
+                    }
                 ) {
-                    Column(modifier = Modifier.weight(1f)) {
-                        Text(
-                            text = "Lower FX / Promo: ${opt.recommendedCardTitle}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = bachatColors.onMissedDealContainer
-                        )
-                        Text(
-                            text = opt.deal.notes,
-                            style = MaterialTheme.typography.bodySmall,
-                            color = bachatColors.onMissedDealContainer.copy(alpha = 0.85f),
-                            maxLines = 2,
-                            overflow = TextOverflow.Ellipsis
-                        )
-                    }
-                    Spacer(Modifier.width(8.dp))
-                    Box(
-                        modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(26.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(bachatColors.missedDealAccent)
-                            .clickable {
-                                val net = opt.deal.eligibleNetworks.firstOrNull() ?: "Visa"
-                                val typ = opt.deal.eligibleTypes.firstOrNull() ?: "Debit"
-                                val tier = opt.deal.eligibleTiers.firstOrNull() ?: "Classic"
-                                onQuickAddCard(opt.deal.bank, net, typ, tier)
-                            }
-                            .padding(horizontal = 10.dp),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "+ Have It",
-                            style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                            color = Color.White
-                        )
-                    }
+                    Text("+ Have It")
                 }
             }
         }
     }
 }
 
-@Composable
-private fun QuietBetterDealsCard(
-    options: List<MissedDealOption>,
-    currencyCode: String,
-    expanded: Boolean,
-    onToggleExpand: () -> Unit,
-    onQuickAddCard: (MissedDealOption) -> Unit
-) {
-    val bachatColors = LocalBachatColors.current
-    val top = options.first()
-
-    Surface(
-        onClick = onToggleExpand,
-        modifier = Modifier
-            .fillMaxWidth()
-            .testTag("better_unowned_deals_card"),
-        shape = RoundedCornerShape(14.dp),
-        color = bachatColors.missedDealContainer
-    ) {
-        Column(
-            modifier = Modifier.padding(horizontal = 12.dp, vertical = 9.dp),
-            verticalArrangement = Arrangement.spacedBy(8.dp)
-        ) {
-            Row(
-                modifier = Modifier.fillMaxWidth(),
-                horizontalArrangement = Arrangement.SpaceBetween,
-                verticalAlignment = Alignment.CenterVertically
-            ) {
-                Row(
-                    verticalAlignment = Alignment.CenterVertically,
-                    horizontalArrangement = Arrangement.spacedBy(8.dp),
-                    modifier = Modifier.weight(1f)
-                ) {
-                    Icon(
-                        imageVector = Icons.Filled.AutoAwesome,
-                        contentDescription = null,
-                        tint = bachatColors.missedDealAccent,
-                        modifier = Modifier.size(15.dp)
-                    )
-                    Column {
-                        Text(
-                            text = "Better: ${top.recommendedCardTitle}",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = bachatColors.onMissedDealContainer
-                        )
-                        Text(
-                            text = "${top.deal.discountPercent}% off • ${DealNotificationHelper.formatMoney(top.savedAmount, currencyCode)}" +
-                                if (top.extraSavingsOverBestWallet > 0) " (+${DealNotificationHelper.formatMoney(top.extraSavingsOverBestWallet, currencyCode)})" else "",
-                            style = MaterialTheme.typography.bodySmall,
-                            color = bachatColors.onMissedDealContainer.copy(alpha = 0.85f)
-                        )
-                    }
-                }
-
-                Icon(
-                    imageVector = if (expanded) Icons.Filled.ExpandLess else Icons.Filled.ExpandMore,
-                    contentDescription = if (expanded) "Show less" else "Show options",
-                    tint = bachatColors.onMissedDealContainer,
-                    modifier = Modifier.size(17.dp)
-                )
-            }
-
-            AnimatedVisibility(
-                visible = expanded,
-                enter = fadeIn() + expandVertically(),
-                exit = shrinkVertically()
-            ) {
-                Column(verticalArrangement = Arrangement.spacedBy(6.dp)) {
-                    HorizontalDivider(color = bachatColors.missedDealAccent.copy(alpha = 0.2f))
-                    options.forEach { opt ->
-                        Row(
-                            modifier = Modifier.fillMaxWidth(),
-                            horizontalArrangement = Arrangement.SpaceBetween,
-                            verticalAlignment = Alignment.CenterVertically
-                        ) {
-                            Column(modifier = Modifier.weight(1f)) {
-                                Text(
-                                    text = "${opt.recommendedCardTitle} (${opt.deal.discountPercent}%)",
-                                    style = MaterialTheme.typography.bodySmall.copy(fontWeight = FontWeight.SemiBold),
-                                    color = bachatColors.onMissedDealContainer
-                                )
-                                Text(
-                                    text = "Saves ${DealNotificationHelper.formatMoney(opt.savedAmount, currencyCode)}",
-                                    style = MaterialTheme.typography.labelSmall,
-                                    color = bachatColors.onMissedDealContainer.copy(alpha = 0.8f)
-                                )
-                            }
-
-                            Box(
-                                modifier = Modifier
-                                    .minimumInteractiveComponentSize()
-                                    .height(25.dp)
-                                    .clip(RoundedCornerShape(999.dp))
-                                    .background(bachatColors.missedDealAccent)
-                                    .clickable { onQuickAddCard(opt) }
-                                    .padding(horizontal = 10.dp),
-                                contentAlignment = Alignment.Center
-                            ) {
-                                Row(
-                                    verticalAlignment = Alignment.CenterVertically,
-                                    horizontalArrangement = Arrangement.spacedBy(3.dp)
-                                ) {
-                                    Icon(
-                                        imageVector = Icons.Filled.Add,
-                                        contentDescription = "Add card",
-                                        tint = Color.White,
-                                        modifier = Modifier.size(12.dp)
-                                    )
-                                    Text(
-                                        text = "Have It",
-                                        style = MaterialTheme.typography.labelSmall.copy(fontWeight = FontWeight.Bold),
-                                        color = Color.White
-                                    )
-                                }
-                            }
-                        }
-                    }
-                }
-            }
-        }
+private fun formatExactMoney(amount: Double, currencyCode: String): String {
+    val formatter = NumberFormat.getNumberInstance(Locale.US).apply {
+        val isWhole = kotlin.math.abs(amount - amount.roundToInt()) < 0.005
+        minimumFractionDigits = if (isWhole) 0 else 2
+        maximumFractionDigits = 2
+    }
+    val formatted = formatter.format(amount)
+    return when (currencyCode.uppercase()) {
+        "USD" -> "$$formatted"
+        "GBP" -> "£$formatted"
+        "MYR" -> "RM $formatted"
+        "SGD" -> "S$$formatted"
+        else -> "${currencyCode.uppercase()} $formatted"
     }
 }

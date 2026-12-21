@@ -13,7 +13,7 @@ import androidx.sqlite.db.SupportSQLiteDatabase
         SavingsHistoryEntity::class,
         MerchantCooldownEntity::class
     ],
-    version = 3,
+    version = 5,
     exportSchema = false
 )
 abstract class BachatDatabase : RoomDatabase() {
@@ -35,6 +35,19 @@ abstract class BachatDatabase : RoomDatabase() {
             }
         }
 
+        val MIGRATION_3_4 = object : Migration(3, 4) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE wallet_cards ADD COLUMN loungeVisitsUsed INTEGER NOT NULL DEFAULT 0")
+                db.execSQL("ALTER TABLE wallet_cards ADD COLUMN loungeVisitsTotal INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
+        val MIGRATION_4_5 = object : Migration(4, 5) {
+            override fun migrate(db: SupportSQLiteDatabase) {
+                db.execSQL("ALTER TABLE wallet_cards ADD COLUMN lastRenewalResetYear INTEGER NOT NULL DEFAULT 0")
+            }
+        }
+
         @Volatile
         private var INSTANCE: BachatDatabase? = null
 
@@ -45,7 +58,7 @@ abstract class BachatDatabase : RoomDatabase() {
                     BachatDatabase::class.java,
                     "bachat_card.db"
                 )
-                    .addMigrations(MIGRATION_2_3)
+                    .addMigrations(MIGRATION_2_3, MIGRATION_3_4, MIGRATION_4_5)
                     .fallbackToDestructiveMigrationOnDowngrade(true)
                     .build()
                     .also { INSTANCE = it }

@@ -34,8 +34,23 @@ interface BachatDao {
     @Query("UPDATE wallet_cards SET currentYearSpendPkr = currentYearSpendPkr + :deltaPkr WHERE id = :cardId")
     suspend fun incrementCardSpend(cardId: Long, deltaPkr: Int)
 
+    @Query("UPDATE wallet_cards SET loungeVisitsUsed = :used WHERE id = :cardId")
+    suspend fun updateLoungeVisitsUsed(cardId: Long, used: Int)
+
+    @Query("UPDATE wallet_cards SET currentYearSpendPkr = 0, loungeVisitsUsed = 0, lastRenewalResetYear = :resetYear WHERE id = :cardId")
+    suspend fun resetCardCycle(cardId: Long, resetYear: Int)
+
+    @Query("UPDATE wallet_cards SET lastRenewalResetYear = :resetYear WHERE id = :cardId")
+    suspend fun updateLastRenewalResetYear(cardId: Long, resetYear: Int)
+
+    @Query("DELETE FROM wallet_cards")
+    suspend fun clearWalletCards()
+
     @Query("SELECT * FROM savings_history ORDER BY timestamp DESC")
     fun observeSavingsHistory(): Flow<List<SavingsHistoryEntity>>
+
+    @Query("SELECT * FROM savings_history ORDER BY timestamp DESC")
+    suspend fun getAllSavingsOnce(): List<SavingsHistoryEntity>
 
     @Query("SELECT COALESCE(SUM(savedAmountPkr), 0) FROM savings_history")
     fun observeTotalSavedPkr(): Flow<Int>
@@ -45,6 +60,9 @@ interface BachatDao {
 
     @Query("DELETE FROM savings_history WHERE id = :recordId")
     suspend fun deleteSavingsRecordById(recordId: Long)
+
+    @Query("DELETE FROM savings_history")
+    suspend fun clearSavingsHistory()
 
     @Query("SELECT * FROM merchant_cooldowns WHERE merchantId = :merchantId LIMIT 1")
     suspend fun getCooldown(merchantId: String): MerchantCooldownEntity?

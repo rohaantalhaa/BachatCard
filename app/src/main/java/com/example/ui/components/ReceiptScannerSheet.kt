@@ -6,7 +6,6 @@ import android.net.Uri
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.PickVisualMediaRequest
 import androidx.activity.result.contract.ActivityResultContracts
-import androidx.compose.foundation.BorderStroke
 import androidx.compose.foundation.background
 import androidx.compose.foundation.clickable
 import androidx.compose.foundation.layout.Arrangement
@@ -143,7 +142,9 @@ fun ReceiptScannerSheet(
 
     ModalBottomSheet(
         onDismissRequest = onDismiss,
-        sheetState = sheetState
+        sheetState = sheetState,
+        containerColor = MaterialTheme.colorScheme.surface,
+        shape = RoundedCornerShape(topStart = 12.dp, topEnd = 12.dp)
     ) {
         Column(
             modifier = Modifier
@@ -184,16 +185,20 @@ fun ReceiptScannerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("pick_receipt_screenshot_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                    shape = RoundedCornerShape(12.dp),
+                    color = bachatColors.cardElevated
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 14.dp, horizontal = 10.dp),
+                        modifier = Modifier.padding(vertical = 15.dp, horizontal = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Filled.PhotoLibrary, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Filled.PhotoLibrary,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Text("Screenshot", style = MaterialTheme.typography.labelLarge)
                         Text(
                             "Gallery / SMS",
@@ -218,16 +223,20 @@ fun ReceiptScannerSheet(
                     modifier = Modifier
                         .weight(1f)
                         .testTag("capture_receipt_camera_button"),
-                    shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surfaceVariant,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                    shape = RoundedCornerShape(12.dp),
+                    color = bachatColors.cardElevated
                 ) {
                     Column(
-                        modifier = Modifier.padding(vertical = 14.dp, horizontal = 10.dp),
+                        modifier = Modifier.padding(vertical = 15.dp, horizontal = 10.dp),
                         horizontalAlignment = Alignment.CenterHorizontally,
                         verticalArrangement = Arrangement.spacedBy(4.dp)
                     ) {
-                        Icon(Icons.Filled.CameraAlt, contentDescription = null, modifier = Modifier.size(20.dp))
+                        Icon(
+                            Icons.Filled.CameraAlt,
+                            contentDescription = null,
+                            tint = MaterialTheme.colorScheme.primary,
+                            modifier = Modifier.size(22.dp)
+                        )
                         Text("Camera", style = MaterialTheme.typography.labelLarge)
                         Text(
                             "Printed receipt",
@@ -264,11 +273,10 @@ fun ReceiptScannerSheet(
                 Surface(
                     modifier = Modifier.fillMaxWidth(),
                     shape = RoundedCornerShape(14.dp),
-                    color = MaterialTheme.colorScheme.surface,
-                    border = BorderStroke(0.8.dp, MaterialTheme.colorScheme.outline)
+                    color = bachatColors.cardElevated
                 ) {
                     Column(
-                        modifier = Modifier.padding(12.dp),
+                        modifier = Modifier.padding(14.dp),
                         verticalArrangement = Arrangement.spacedBy(8.dp)
                     ) {
                         Text(
@@ -289,7 +297,7 @@ fun ReceiptScannerSheet(
                             modifier = Modifier.fillMaxWidth(),
                             label = { Text("Detected Merchant") },
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(6.dp)
                         )
                         OutlinedTextField(
                             value = editableAmountText,
@@ -298,7 +306,7 @@ fun ReceiptScannerSheet(
                             label = { Text("Bill Total (${res.currencyCode ?: "PKR"})") },
                             keyboardOptions = KeyboardOptions(keyboardType = KeyboardType.Number),
                             singleLine = true,
-                            shape = RoundedCornerShape(12.dp)
+                            shape = RoundedCornerShape(6.dp)
                         )
                     }
                 }
@@ -308,37 +316,26 @@ fun ReceiptScannerSheet(
                 modifier = Modifier
                     .fillMaxWidth()
                     .padding(bottom = 20.dp),
-                horizontalArrangement = Arrangement.End,
+                horizontalArrangement = Arrangement.spacedBy(10.dp),
                 verticalAlignment = Alignment.CenterVertically
             ) {
                 TextButton(onClick = onDismiss) {
                     Text("Close")
                 }
                 if (parsedResult != null || editableAmountText.isNotBlank()) {
-                    Spacer(Modifier.width(8.dp))
-                    Box(
+                    SapphireGradientButton(
+                        text = "Apply to Radar",
+                        onClick = {
+                            val resolvedBrand = editableMerchantId ?: knownMerchants.firstOrNull {
+                                it.brandName.equals(editableMerchantName.trim(), ignoreCase = true)
+                            }?.brandId
+                            onApplyScan(resolvedBrand, editableAmountText)
+                            onDismiss()
+                        },
                         modifier = Modifier
-                            .minimumInteractiveComponentSize()
-                            .height(36.dp)
-                            .clip(RoundedCornerShape(999.dp))
-                            .background(bachatColors.inkCapsuleBg)
-                            .clickable {
-                                val resolvedBrand = editableMerchantId ?: knownMerchants.firstOrNull {
-                                    it.brandName.equals(editableMerchantName.trim(), ignoreCase = true)
-                                }?.brandId
-                                onApplyScan(resolvedBrand, editableAmountText)
-                                onDismiss()
-                            }
-                            .padding(horizontal = 18.dp)
-                            .testTag("apply_scanned_bill_button"),
-                        contentAlignment = Alignment.Center
-                    ) {
-                        Text(
-                            text = "Apply to Radar",
-                            style = MaterialTheme.typography.labelLarge,
-                            color = bachatColors.inkCapsuleFg
-                        )
-                    }
+                            .weight(1f)
+                            .testTag("apply_scanned_bill_button")
+                    )
                 }
             }
         }

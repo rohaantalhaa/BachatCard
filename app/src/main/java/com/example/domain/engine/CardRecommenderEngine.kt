@@ -80,8 +80,8 @@ object CardRecommenderEngine {
     fun calculateExactSavingsAmount(billAmount: Int, deal: BankDeal): Int {
         if (billAmount <= 0) return 0
         if (billAmount < deal.minSpendAmount) return 0
-        val rawDiscount = (billAmount * deal.discountPercent) / 100
-        return min(rawDiscount, deal.maxCapAmount)
+        val rawDiscount = ((billAmount.toLong() * deal.discountPercent.toLong()) / 100L).toInt()
+        return if (deal.maxCapAmount <= 0) rawDiscount else min(rawDiscount, deal.maxCapAmount)
     }
 
     fun calculateExactSavingsPkr(billAmountPkr: Int, deal: BankDeal): Int =
@@ -135,8 +135,9 @@ object CardRecommenderEngine {
             .sortedWith(
                 compareByDescending<WalletCardMatch> { it.savedAmount }
                     .thenByDescending { it.meetsMinSpend }
+                    .thenByDescending { !normalizedCity.equals("All", true) && it.deal.cities.any { c -> c.equals(normalizedCity, true) } }
                     .thenByDescending { it.deal.discountPercent }
-                    .thenByDescending { it.deal.maxCapAmount }
+                    .thenByDescending { if (it.deal.maxCapAmount <= 0) Int.MAX_VALUE else it.deal.maxCapAmount }
             )
 
         val bestMatch = sortedWalletMatches.firstOrNull { it.savedAmount > 0 }
@@ -211,7 +212,8 @@ object CardRecommenderEngine {
         rateToPkr: Double,
         whtPercent: Double = 5.0,
         dayOfWeek: DayOfWeek = LocalDate.now().dayOfWeek,
-        city: String = "All"
+        city: String = "All",
+        fxRatesToPkr: Map<String, Double> = emptyMap()
     ): FxRecommendationResult {
         val safeAmount = foreignAmount.coerceAtLeast(0.0)
         val safeRate = rateToPkr.coerceAtLeast(1.0)
@@ -235,24 +237,11 @@ object CardRecommenderEngine {
             val bestCardDeal = matchingDeals
                 .filter { isCardEligibleForDeal(card, it) }
                 .maxByOrNull { d ->
-                    val dealAmt = if (d.currencyCode.equals(currencyCode, ignoreCase = true)) {
-                        calculateExactSavingsAmount(safeAmount.roundToInt(), d) * safeRate
-                    } else if (d.currencyCode.equals("PKR", ignoreCase = true)) {
-                        calculateExactSavingsAmount(basePkr, d).toDouble()
-                    } else {
-                        (basePkr * d.discountPercent) / 100.0
-                    }
-                    dealAmt
+                    computeDealSavingsInPkr(d, safeAmount, currencyCode, safeRate, basePkr, fxRatesToPkr).first
                 }
 
             val dealSavingsPkr = bestCardDeal?.let { d ->
-                when {
-                    d.currencyCode.equals(currencyCode, ignoreCase = true) ->
-                        (calculateExactSavingsAmount(safeAmount.roundToInt(), d) * safeRate).roundToInt()
-                    d.currencyCode.equals("PKR", ignoreCase = true) ->
-                        calculateExactSavingsAmount(basePkr, d)
-                    else -> ((basePkr * d.discountPercent) / 100.0).roundToInt()
-                }
+                computeDealSavingsInPkr(d, safeAmount, currencyCode, safeRate, basePkr, fxRatesToPkr).first
             } ?: 0
 
             val rewardSavingsPkr = (basePkr * (card.rewardRatePercent / 100.0)).roundToInt()
@@ -299,19 +288,18 @@ object CardRecommenderEngine {
 
         val unownedBetterDeal = matchingDeals
             .filter { deal -> activeCards.none { isCardEligibleForDeal(it, deal) } && deal.discountPercent > 0 }
-            .maxByOrNull { it.discountPercent }
-            ?.let { deal ->
-                val savedPkr = if (deal.currencyCode.equals("PKR", ignoreCase = true)) {
-                    calculateExactSavingsAmount(basePkr, deal)
-                } else {
-                    (calculateExactSavingsAmount(safeAmount.roundToInt(), deal) * safeRate).roundToInt()
-                }
+            .map { deal ->
+                val (savedPkr, meetsMin) = computeDealSavingsInPkr(deal, safeAmount, currencyCode, safeRate, basePkr, fxRatesToPkr)
+                Triple(deal, savedPkr, meetsMin)
+            }
+            .maxByOrNull { it.second }
+            ?.let { (deal, savedPkr, meetsMin) ->
                 MissedDealOption(
                     deal = deal,
                     recommendedCardTitle = "${deal.bank} ${pickRepresentativeTier(deal.eligibleTiers)}".trim(),
                     savedAmount = savedPkr,
                     extraSavingsOverBestWallet = (savedPkr - (best?.dealOrRewardSavingsPkr ?: 0)).coerceAtLeast(0),
-                    meetsMinSpend = safeAmount.roundToInt() >= deal.minSpendAmount
+                    meetsMinSpend = meetsMin
                 )
             }
 
@@ -343,6 +331,15 @@ object CardRecommenderEngine {
         )
     }
 
+    fun isDealValidInCity(deal: BankDeal, city: String): Boolean {
+        val normalizedCity = city.trim()
+        if (normalizedCity.isEmpty() || normalizedCity.equals("All", ignoreCase = true)) return true
+        if (deal.cities.isEmpty()) return true
+        return deal.cities.any {
+            it.equals("All", ignoreCase = true) || it.equals(normalizedCity, ignoreCase = true)
+        }
+    }
+
     fun isCardEligibleForDeal(card: WalletCard, deal: BankDeal): Boolean {
         if (!card.bank.equals(deal.bank, ignoreCase = true)) return false
         val networkOk = deal.eligibleNetworks.isEmpty() ||
@@ -352,6 +349,39 @@ object CardRecommenderEngine {
         val tierOk = deal.eligibleTiers.isEmpty() ||
             deal.eligibleTiers.any { it.equals(card.tier, ignoreCase = true) }
         return networkOk && typeOk && tierOk
+    }
+
+    private fun computeDealSavingsInPkr(
+        deal: BankDeal,
+        foreignAmount: Double,
+        transactionCurrency: String,
+        transactionRateToPkr: Double,
+        basePkr: Int,
+        fxRatesToPkr: Map<String, Double>
+    ): Pair<Int, Boolean> {
+        return when {
+            deal.currencyCode.equals(transactionCurrency, ignoreCase = true) -> {
+                val txAmt = foreignAmount.roundToInt()
+                val meetsMin = txAmt >= deal.minSpendAmount
+                val savedPkr = (calculateExactSavingsAmount(txAmt, deal) * transactionRateToPkr).roundToInt()
+                savedPkr to meetsMin
+            }
+            deal.currencyCode.equals("PKR", ignoreCase = true) -> {
+                val meetsMin = basePkr >= deal.minSpendAmount
+                val savedPkr = calculateExactSavingsAmount(basePkr, deal)
+                savedPkr to meetsMin
+            }
+            else -> {
+                val dealRateToPkr = fxRatesToPkr[deal.currencyCode.uppercase()]
+                    ?.takeIf { it > 0.0 && it.isFinite() }
+                    ?: transactionRateToPkr
+                val dealBillAmount = (basePkr / dealRateToPkr).roundToInt()
+                val meetsMin = dealBillAmount >= deal.minSpendAmount
+                val savedInDealCurrency = calculateExactSavingsAmount(dealBillAmount, deal)
+                val savedPkr = (savedInDealCurrency * dealRateToPkr).roundToInt()
+                savedPkr to meetsMin
+            }
+        }
     }
 
     private fun pickRepresentativeTier(tiers: List<String>): String {

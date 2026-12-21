@@ -1,0 +1,43 @@
+[
+  {
+    "id": "my_pavilion_maybank",
+    "merchantId": "pavilion_kl",
+    "merchantName": "Pavilion KL",
+    "category": "Dining",
+    "bank": "Maybank",
+    "countryCode": "MY",
+    "currencyCode": "MYR",
+    "eligibleNetworks": ["Visa", "Mastercard"],
+    "eligibleTypes": ["Credit", "Debit"],
+    "eligibleTiers": ["Gold", "Platinum", "Signature", "World"],
+    "discountPercent": 15,
+    "maxCapAmount": 80,
+    "minSpendAmount": 50,
+    "validDays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    "orderTypes": ["Dine-In", "Takeaway"],
+    "cities": ["Kuala Lumpur"],
+    "notes": "15% dining rewards at Pavilion Kuala Lumpur with Maybank cards.",
+    "isNew": true,
+    "endsInDays": 5
+  },
+  {
+    "id": "my_jaya_revolut",
+    "merchantId": "jaya_grocer",
+    "merchantName": "Jaya Grocer",
+    "category": "Grocery",
+    "bank": "Revolut",
+    "countryCode": "MY",
+    "currencyCode": "MYR",
+    "eligibleNetworks": ["Visa", "Mastercard"],
+    "eligibleTypes": ["Debit"],
+    "eligibleTiers": ["Classic", "Gold", "Platinum"],
+    "discountPercent": 5,
+    "maxCapAmount": 35,
+    "minSpendAmount": 40,
+    "validDays": ["MON", "TUE", "WED", "THU", "FRI", "SAT", "SUN"],
+    "orderTypes": ["Dine-In", "Takeaway"],
+    "cities": ["Kuala Lumpur"],
+    "notes": "5% cashback + 0% FX markup on MYR grocery spend.",
+    "isNew": false
+  }
+]
